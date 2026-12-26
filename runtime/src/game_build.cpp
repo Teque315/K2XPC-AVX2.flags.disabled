@@ -193,10 +193,10 @@ bool game_build_run(GameBuild& b) {
     if (b.cancel) return fail("cancelled");
 
     // Compile: the flags of CMakeLists.txt (Release), PPU and SPU each with their own
-    const std::wstring common = L" /nologo -TP /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MT -march=x86-64-v3 -clang:-ffp-contract=off -fno-strict-aliasing";
+    const std::wstring common = L" /nologo -TP /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MT -march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 -clang:-ffp-contract=off -fno-strict-aliasing";
     const std::wstring game = L" /X -D__MM_MALLOC_H /clang:-fno-math-errno -Zl -I" + q(R / "sdk/include");
     const std::wstring ppu_flags = common + L" -DKZ_GAME_DLL -O2 -GS- -EHs-c- -Wno-unused-label -Wno-unused-variable /clang:-fno-slp-vectorize" + game;
-    const std::wstring spu_flags = common + L" -DKZ_GAME_DLL /O2 /arch:AVX2 /EHs-c- /GR- /GS- -Wno-unused-label /clang:-frounding-math /clang:-fdenormal-fp-math=preserve-sign /clang:-ffp-contract=off" + game;
+    const std::wstring spu_flags = common + L" -DKZ_GAME_DLL /O2 /EHs-c- /GR- /GS- -Wno-unused-label /clang:-frounding-math /clang:-fdenormal-fp-math=preserve-sign /clang:-ffp-contract=off" + game;
     // Every file of the PPU part begins with the same 50,000 declarations: read once here, they save each of them a quarter of its time. The code that comes out is the same.
     const fs::path pch = work / "ppu_funcs.pch"; { std::ofstream(work / "ppu_pch.cpp") << "#include \"ppu_funcs.h\"\n"; }
     const std::wstring ppu_pch_flags = ppu_flags + L" -Yuppu_funcs.h -Fp" + q(pch) + L" -I" + q(ppu);

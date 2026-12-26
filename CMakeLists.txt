@@ -6,7 +6,7 @@ if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   message(FATAL_ERROR "clang-cl is required (guaranteed tail calls)")
 endif()
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
-add_compile_options(-march=x86-64-v3 -clang:-ffp-contract=off -fno-strict-aliasing)
+add_compile_options(-march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 -clang:-ffp-contract=off -fno-strict-aliasing)
 
 set(KZ_PPU_DIR generated/ppu CACHE STRING "recompiled PPU code; generated/ppu_poison (KZ_PPU_POISON=1 ppurecomp ...) fills registers that nobody should read with nonsense")
 file(GLOB PPU_SRC CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/${KZ_PPU_DIR}/ppu_*.cpp)

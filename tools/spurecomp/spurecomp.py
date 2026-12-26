@@ -759,7 +759,7 @@ def write_registry(outdir, names, files):
                 "target_include_directories(kz_spu PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/include)\n"
                 "# -frounding-math: the code runs with MXCSR set to truncate, FTZ and DAZ, so constants must not be\n"
                 "# folded with the default rounding mode.\n"
-                "target_compile_options(kz_spu PRIVATE /O2 /arch:AVX2 /EHs-c- /GR- /GS- -Wno-unused-label\n"
+                "target_compile_options(kz_spu PRIVATE /O2 -march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 /EHs-c- /GR- /GS- -Wno-unused-label\n"
                 "  /clang:-frounding-math /clang:-fdenormal-fp-math=preserve-sign /clang:-ffp-contract=off)\n")
 
 # One program, in a worker of its own (--jobs N): the programs do not depend on each other, so each worker scans the EBOOT once and translates whole programs.

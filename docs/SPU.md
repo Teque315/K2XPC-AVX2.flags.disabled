@@ -143,7 +143,7 @@ replacing the WWS job manager natively is the simpler route; the recompiled one 
 ## Float
 Single precision follows the ISA's extended-range rules exactly: truncation, denormals are zero, zero results are +0, exponent 255
 is an ordinary number, overflow saturates to 0x7FFFFFFF.
-- The fast path uses AVX2/FMA with MXCSR truncate/FTZ/DAZ, which is exact while all values stay below 2^128. Every operation then
+- The fast path uses AVX/FMA3 with MXCSR truncate/FTZ/DAZ, which is exact while all values stay below 2^128. Every operation then
   tests for a result with magnitude >= FLT_MAX; that covers all out-of-range operands, and recomputes such vectors in double precision.
 - Cost, on the 82 longest test runs of real code: about 1.9 billion SPU instructions per second on one i7-13700KF thread, against
   2.2 to 2.5 with the test removed. `KZ_SPU_FAST_FLOAT=1` removes it, after which 1/0 and similar produce host Inf/NaN. Default is exact.

@@ -208,16 +208,44 @@ KZ_INL V vavgsw(V a, V b) { VLOOP(4, R.sw[i] = (s32)(((s64)A.sw[i] + B.sw[i] + 1
 KZ_INL V vrlb(V a, V b) { VLOOP(16, R.b[i] = __builtin_rotateleft8(A.b[i], B.b[i] & 7)); }
 KZ_INL V vrlh(V a, V b) { VLOOP(8, R.h[i] = __builtin_rotateleft16(A.h[i], B.h[i] & 15)); }
 KZ_INL V vm31(V b) { return _mm_and_si128(b, _mm_set1_epi32(31)); }
-KZ_INL V vrlw(V a, V b) { b = vm31(b); return _mm_or_si128(_mm_sllv_epi32(a, b), _mm_srlv_epi32(a, _mm_sub_epi32(_mm_set1_epi32(32), b))); }
+// Per-lane variable shifts without AVX2: SSE4.1 barrel stages, count lanes hold 0..31.
+KZ_INL V vshl32(V a, V n) {
+    V m = _mm_srai_epi32(_mm_slli_epi32(n, 27), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 16), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 28), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 8), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 29), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 4), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 30), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 2), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 31), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 1), m);
+    return a;
+}
+KZ_INL V vshr32(V a, V n) {
+    V m = _mm_srai_epi32(_mm_slli_epi32(n, 27), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 16), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 28), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 8), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 29), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 4), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 30), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 2), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 31), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 1), m);
+    return a;
+}
+KZ_INL V vsar32(V a, V n) {
+    V m = _mm_srai_epi32(_mm_slli_epi32(n, 27), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 16), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 28), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 8), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 29), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 4), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 30), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 2), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 31), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 1), m);
+    return a;
+}
+KZ_INL V vrlw(V a, V b) {
+    const V n = vm31(b), rn = _mm_and_si128(_mm_sub_epi32(_mm_set1_epi32(32), n), _mm_set1_epi32(31));
+    return _mm_or_si128(vshl32(a, n), vshr32(a, rn));
+}
 KZ_INL V vslb(V a, V b) { VLOOP(16, R.b[i] = (u8)(A.b[i] << (B.b[i] & 7))); }
 KZ_INL V vsrb(V a, V b) { VLOOP(16, R.b[i] = (u8)(A.b[i] >> (B.b[i] & 7))); }
 KZ_INL V vsrab(V a, V b) { VLOOP(16, R.sb[i] = (s8)(A.sb[i] >> (B.b[i] & 7))); }
 KZ_INL V vslh(V a, V b) { VLOOP(8, R.h[i] = (u16)(A.h[i] << (B.h[i] & 15))); }
 KZ_INL V vsrh(V a, V b) { VLOOP(8, R.h[i] = (u16)(A.h[i] >> (B.h[i] & 15))); }
 KZ_INL V vsrah(V a, V b) { VLOOP(8, R.sh[i] = (s16)(A.sh[i] >> (B.h[i] & 15))); }
-KZ_INL V vslw(V a, V b) { return _mm_sllv_epi32(a, vm31(b)); }
-KZ_INL V vsrw(V a, V b) { return _mm_srlv_epi32(a, vm31(b)); }
-KZ_INL V vsraw(V a, V b) { return _mm_srav_epi32(a, vm31(b)); }
+KZ_INL V vslw(V a, V b) { return vshl32(a, vm31(b)); }
+KZ_INL V vsrw(V a, V b) { return vshr32(a, vm31(b)); }
+KZ_INL V vsraw(V a, V b) { return vsar32(a, vm31(b)); }
 KZ_INL V vsl(V a, V b) {
     int n = _mm_cvtsi128_si32(b) & 7; V c = _mm_cvtsi32_si128(n), d = _mm_cvtsi32_si128(64 - n);
     return _mm_or_si128(_mm_sll_epi64(a, c), _mm_srl_epi64(_mm_slli_si128(a, 8), d));

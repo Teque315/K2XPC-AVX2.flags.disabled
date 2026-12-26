@@ -15,7 +15,7 @@ INC=${INC:-runtime/include}
 EBOOT=${EBOOT:-../BCES00081/USRDIR/EBOOT.elf}
 W=${WORK:-build/tests/ppu}
 CXX="clang-cl -nologo -std:c++20 -EHsc -D_CRT_SECURE_NO_WARNINGS"
-PPU="-O2 -march=x86-64-v3 -clang:-ffp-contract=off -fno-strict-aliasing -GS- -EHs-c- -W0"   # as in CMakeLists.txt
+PPU="-O2 -march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 -clang:-ffp-contract=off -fno-strict-aliasing -GS- -EHs-c- -W0"   # as in CMakeLists.txt
 mkdir -p "$W"
 rm -f "$W"/snip?.cpp "$W"/snip?.obj "$W/harness.exe" "$W/ppurecomp.exe" "$W/result.txt"
 $CXX -O2 "$TOOL/main.cpp" "$TOOL/emit.cpp" "$TOOL/regs.cpp" "-Fo$W/" "-Fe$W/ppurecomp.exe"
@@ -30,7 +30,7 @@ for i in 0 1 2 3; do
       $CXX $PPU -c "-I$INC" -DKZ_SNIPPETS=kz_snippets$i "$W/snip$i.cpp" "-Fo$W/snip$i.obj" ) & pids="$pids $!"
 done
 for p in $pids; do wait "$p"; done
-$CXX -O2 -march=x86-64-v3 "-I$INC" tests/ppu/harness.cpp "$W"/snip?.obj "-Fo$W/" "-Fe$W/harness.exe"
+$CXX -O2 -march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 "-I$INC" tests/ppu/harness.cpp "$W"/snip?.obj "-Fo$W/" "-Fe$W/harness.exe"
 "$W/harness.exe" "$W/cases.bin" > "$W/result.txt" || python tests/ppu/report.py "$W"
 tail -1 "$W/result.txt"
 grep -q '^ran [1-9][0-9]* cases, 0 failed' "$W/result.txt"

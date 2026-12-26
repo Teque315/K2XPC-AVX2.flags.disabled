@@ -81,9 +81,9 @@ static __forceinline void lines_written(u32 ea, u32 size) {
 }
 void kz::spu_lines_written(uint32_t ea, uint32_t size) { lines_written(ea, size); }
 static __forceinline bool same128(const void* a, const void* b) {
-    __m256i x = _mm256_setzero_si256();
-    for (int i = 0; i < 4; i++) x = _mm256_or_si256(x, _mm256_xor_si256(_mm256_loadu_si256((const __m256i*)a + i), _mm256_loadu_si256((const __m256i*)b + i)));
-    return _mm256_testz_si256(x, x);
+    __m128i x = _mm_setzero_si128();
+    for (int i = 0; i < 8; i++) x = _mm_or_si128(x, _mm_xor_si128(_mm_loadu_si128((const __m128i*)a + i), _mm_loadu_si128((const __m128i*)b + i)));
+    return _mm_testz_si128(x, x);
 }
 u32 line_read(u32 ea, void* out) {
     auto& w = res_word(ea);
