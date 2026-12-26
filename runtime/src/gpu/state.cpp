@@ -335,13 +335,13 @@ static VkPrimitiveTopology list_topology() { return prim == 1 ? VK_PRIMITIVE_TOP
 
 // Big-endian indices to host order; true when the restart index occurs. lo and hi take in the range of the values.
 static bool read_indices(const u8* g, u32 n, bool wide, u32 stop, u32* d, u32& lo, u32& hi) {
-    __m256i mn = _mm256_set1_epi32(-1), mx = _mm256_setzero_si256(), hit = _mm256_setzero_si256(); const __m256i st = _mm256_set1_epi32((int)stop); u32 i = 0;
-    if (wide) { const __m256i sw = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
-        for (; i + 8 <= n; i += 8) { __m256i v = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(g + i * 4)), sw); hit = _mm256_or_si256(hit, _mm256_cmpeq_epi32(v, st)); mn = _mm256_min_epu32(mn, v); mx = _mm256_max_epu32(mx, v); _mm256_storeu_si256((__m256i*)(d + i), v); } }
+    __m128i mn = _mm_set1_epi32(-1), mx = _mm_setzero_si128(), hit = _mm_setzero_si128(); const __m128i st = _mm_set1_epi32((int)stop); u32 i = 0;
+    if (wide) { const __m128i sw = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+        for (; i + 4 <= n; i += 4) { const __m128i v = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(g + i * 4)), sw); hit = _mm_or_si128(hit, _mm_cmpeq_epi32(v, st)); mn = _mm_min_epu32(mn, v); mx = _mm_max_epu32(mx, v); _mm_storeu_si128((__m128i*)(d + i), v); } }
     else { const __m128i sw = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
-        for (; i + 8 <= n; i += 8) { __m256i v = _mm256_cvtepu16_epi32(_mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(g + i * 2)), sw)); hit = _mm256_or_si256(hit, _mm256_cmpeq_epi32(v, st)); mn = _mm256_min_epu32(mn, v); mx = _mm256_max_epu32(mx, v); _mm256_storeu_si256((__m256i*)(d + i), v); } }
-    alignas(32) u32 a[8], b[8]; _mm256_store_si256((__m256i*)a, mn); _mm256_store_si256((__m256i*)b, mx); bool found = !_mm256_testz_si256(hit, hit);
-    for (int k = 0; k < 8; k++) { lo = std::min(lo, a[k]); hi = std::max(hi, b[k]); }
+        for (; i + 4 <= n; i += 4) { const __m128i v = _mm_cvtepu16_epi32(_mm_shuffle_epi8(_mm_loadl_epi64((const __m128i*)(g + i * 2)), sw)); hit = _mm_or_si128(hit, _mm_cmpeq_epi32(v, st)); mn = _mm_min_epu32(mn, v); mx = _mm_max_epu32(mx, v); _mm_storeu_si128((__m128i*)(d + i), v); } }
+    alignas(16) u32 a[4], b[4]; _mm_store_si128((__m128i*)a, mn); _mm_store_si128((__m128i*)b, mx); bool found = !_mm_testz_si128(hit, hit);
+    for (int k = 0; k < 4; k++) { lo = std::min(lo, a[k]); hi = std::max(hi, b[k]); }
     for (; i < n; i++) { u32 v; if (wide) { memcpy(&v, g + i * 4, 4); v = __builtin_bswap32(v); } else { u16 h; memcpy(&h, g + i * 2, 2); v = __builtin_bswap16(h); } d[i] = v; found |= v == stop; lo = std::min(lo, v); hi = std::max(hi, v); }
     return found;
 }
@@ -539,7 +539,7 @@ static void draw_now() {
     if (vi.indexed) memcpy(out, consts, sizeof consts); else for (u16 c : vi.consts) { memcpy(out, consts[c], 16); out += 4; }
 
     // indices
-    if (ix.bytes && !ix.batch) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m256i l = _mm256_set1_epi32((int)lo); for (; i + 16 <= ix.count; i += 16) { __m256i a = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i)), l), b = _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*)(s + i + 8)), l); _mm256_storeu_si256((__m256i*)(d + i), _mm256_permute4x64_epi64(_mm256_packus_epi32(a, b), 0xD8)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
+    if (ix.bytes && !ix.batch) { u32 lo = rebase ? ix.lo : 0; if (!rebase && ix.hi >= 0xFFFF) ix.bytes = 4; RingPtr r = ring_alloc(ix.count * ix.bytes, 4); ix.off = r.off; const u32* s = scratch.data(); if (ix.bytes == 2) { u16* d = (u16*)r.p; u32 i = 0; const __m128i l = _mm_set1_epi32((int)lo); for (; i + 8 <= ix.count; i += 8) { const __m128i a = _mm_sub_epi32(_mm_loadu_si128((const __m128i*)(s + i)), l), b = _mm_sub_epi32(_mm_loadu_si128((const __m128i*)(s + i + 4)), l); _mm_storeu_si128((__m128i*)(d + i), _mm_packus_epi32(a, b)); } for (; i < ix.count; i++) d[i] = (u16)(s[i] - lo); } else { u32* d = (u32*)r.p; for (u32 i = 0; i < ix.count; i++) d[i] = s[i] - lo; } }
 
     lap(4);
     // fragment uniforms

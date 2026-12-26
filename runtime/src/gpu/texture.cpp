@@ -59,8 +59,8 @@ void conv_report(u64 frames) {
 // ---- layouts
 static void swap_row(u8* dst, const u8* src, size_t n, u32 unit) {
     size_t i = 0;
-    if (unit == 4) { const __m256i m = _mm256_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12, 3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12); for (; i + 32 <= n; i += 32) _mm256_storeu_si256((__m256i*)(dst + i), _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src + i)), m)); for (; i < n; i += 4) { u32 v; memcpy(&v, src + i, 4); v = __builtin_bswap32(v); memcpy(dst + i, &v, 4); } }
-    else if (unit == 2) { const __m256i m = _mm256_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14, 1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); for (; i + 32 <= n; i += 32) _mm256_storeu_si256((__m256i*)(dst + i), _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src + i)), m)); for (; i < n; i += 2) { u16 v; memcpy(&v, src + i, 2); v = __builtin_bswap16(v); memcpy(dst + i, &v, 2); } }
+    if (unit == 4) { const __m128i m = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12); for (; i + 16 <= n; i += 16) _mm_storeu_si128((__m128i*)(dst + i), _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(src + i)), m)); for (; i < n; i += 4) { u32 v; memcpy(&v, src + i, 4); v = __builtin_bswap32(v); memcpy(dst + i, &v, 4); } }
+    else if (unit == 2) { const __m128i m = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); for (; i + 16 <= n; i += 16) _mm_storeu_si128((__m128i*)(dst + i), _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(src + i)), m)); for (; i < n; i += 2) { u16 v; memcpy(&v, src + i, 2); v = __builtin_bswap16(v); memcpy(dst + i, &v, 2); } }
     else memcpy(dst, src, n);
 }
 // Swizzled order interleaves the coordinate bits, x lowest; a coordinate that runs out of bits leaves the rest to the others.
@@ -84,8 +84,8 @@ void copy_texels(u8* host, u32 hp, u8* g, u32 pitch, u32 w, u32 h, u32 bpp, u32 
 // dst is upload memory, which is quick to write and very slow to read: everything that takes more than one step happens in a buffer of its own.
 // 32-bit texels whose channels are put in another order (TexDesc::order) and their bytes are turned around in one go.
 static void order_row(u8* dst, const u8* src, u32 texels, u32 order) {
-    alignas(32) u8 m[32]; for (u32 i = 0; i < 32; i++) m[i] = (u8)((i & 12) + (order >> (2 * (3 - (i & 3))) & 3)); const __m256i mask = _mm256_load_si256((const __m256i*)m); u32 i = 0;
-    for (; i + 8 <= texels; i += 8) _mm256_storeu_si256((__m256i*)(dst + i * 4), _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(src + i * 4)), mask));
+    alignas(16) u8 m[16]; for (u32 i = 0; i < 16; i++) m[i] = (u8)((i & 12) + (order >> (2 * (3 - (i & 3))) & 3)); const __m128i mask = _mm_load_si128((const __m128i*)m); u32 i = 0;
+    for (; i + 4 <= texels; i += 4) _mm_storeu_si128((__m128i*)(dst + i * 4), _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(src + i * 4)), mask));
     for (; i < texels; i++) for (u32 k = 0; k < 4; k++) dst[i * 4 + k] = src[i * 4 + m[k]];
 }
 void texels_from_guest(u8* out, const u8* src, const TexDesc& d, const Format& f, u32 w, u32 h, u32 depth) {

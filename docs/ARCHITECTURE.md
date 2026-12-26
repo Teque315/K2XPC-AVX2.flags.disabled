@@ -28,7 +28,7 @@ No original game code or data belongs in source control: `generated/`, `gamedata
   or only build RSX command buffers is NOT verified (GRAPHICS.md section 4 argues for command buffers).
 
 ## Conventions
-- Toolchain: clang-cl 19 + CMake + Ninja from VS 2022 BuildTools; C++20; baseline x86-64-v3 (AVX2/FMA, 2013+).
+- Toolchain: clang-cl 19 + CMake + Ninja from VS 2022 BuildTools; C++20; baseline x86-64-v2 + AVX, FMA3, F16C, BMI1 and LZCNT (no AVX2; AMD FX-8350 / Piledriver and Intel Core 4th generation or newer).
 - Guest memory: 4 GB reservation, guest address = offset from `base`; contents stay big-endian.
 - 128-bit registers are held fully byte-reversed, so lane arithmetic is native; guest word 0 = host lane 3.
 - PPU functions: `void sub_XXXXXXXX(PPUContext& ctx, uint8_t* base)`. Tail calls use `[[clang::musttail]]`.

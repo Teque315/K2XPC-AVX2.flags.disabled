@@ -174,8 +174,8 @@ stays as it is.
 
 ## What you need
 
-- Windows 10 or 11 (64-bit), a Steam Deck or 64-bit Linux, a graphics card with Vulkan, a processor with AVX2 (Intel Core 4th generation or newer, AMD Ryzen or
-  newer), about 300 MB of free space plus your game files. K2XPC is built for AVX2 and does not start without it.
+- Windows 10 or 11 (64-bit), a Steam Deck or 64-bit Linux, a graphics card with Vulkan, a processor with AVX, FMA3, F16C and BMI1 (AMD FX-8350 / Piledriver or
+  newer, Intel Core 4th generation or newer), about 300 MB of free space plus your game files. K2XPC is built for these and does not start without them.
 - Your own Killzone 2: the European disc **BCES00081**, the USA disc **BCUS98116** or the Asian disc **BCAS20066**, copied to your PC (the
   folder with PS3_GAME) or as a decrypted .iso. The USA and Asian versions have been tested less than the European one.
 - **Update 1.29**, with its EBOOT decrypted and saved as `USRDIR\EBOOT.elf`.
@@ -228,7 +228,7 @@ What K2XPC can't do, or hasn't been tested with. Some of this may change, but no
 
 **Hardware**
 
-- **Processors without AVX2** can't start K2XPC.
+- **Processors without AVX, FMA3, F16C or BMI1** can't start K2XPC.
 - **Weak graphics cards** may still not run it smoothly. 640x360, 854x480 and 960x540 can help, but we haven't tested them on such a
   card, and the picture gets softer.
 - **The Steam Deck** can still drop below 30 fps in the biggest battles. Only the LCD model has been tested, not the OLED model or other

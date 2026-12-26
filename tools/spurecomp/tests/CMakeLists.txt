@@ -12,6 +12,6 @@ target_include_directories(test_programs PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../
 target_compile_options(test_programs PRIVATE ${SPU_OPTIONS})
 add_executable(spu_tests semantics.cpp)
 target_include_directories(spu_tests PRIVATE ${KZ_TEST_DIR})
-target_compile_options(spu_tests PRIVATE /O2 /arch:AVX2 /EHsc /clang:-frounding-math)
+target_compile_options(spu_tests PRIVATE /O2 -march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 /EHsc /clang:-frounding-math)
 target_compile_definitions(spu_tests PRIVATE KZ_EBOOT="${KZ_EBOOT}" KZ_TEST_DIR="${KZ_TEST_DIR}")
 target_link_libraries(spu_tests PRIVATE test_programs kz_spu)

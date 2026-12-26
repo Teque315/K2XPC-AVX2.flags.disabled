@@ -138,12 +138,67 @@ SPUOP V orx(V a) {
 SPUOP V selb(V a, V b, V c) { return _mm_or_si128(_mm_and_si128(c, b), _mm_andnot_si128(c, a)); }
 
 // ---- shifts and rotates (element)
-SPUOP V shl(V a, V b) { return _mm_sllv_epi32(a, _mm_and_si128(b, s32(63))); }
-SPUOP V rotm(V a, V b) { return _mm_srlv_epi32(a, _mm_and_si128(_mm_sub_epi32(_mm_setzero_si128(), b), s32(63))); }
-SPUOP V rotma(V a, V b) { return _mm_srav_epi32(a, _mm_and_si128(_mm_sub_epi32(_mm_setzero_si128(), b), s32(63))); }
+// Per-lane variable shifts without AVX2: SSE4.1 barrel stages, count lanes hold 0..31 (32-bit) or 0..15 (16-bit).
+SPUOP V vshl32(V a, V n) {
+    V m = _mm_srai_epi32(_mm_slli_epi32(n, 27), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 16), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 28), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 8), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 29), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 4), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 30), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 2), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 31), 31); a = _mm_blendv_epi8(a, _mm_slli_epi32(a, 1), m);
+    return a;
+}
+SPUOP V vshr32(V a, V n) {
+    V m = _mm_srai_epi32(_mm_slli_epi32(n, 27), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 16), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 28), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 8), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 29), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 4), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 30), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 2), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 31), 31); a = _mm_blendv_epi8(a, _mm_srli_epi32(a, 1), m);
+    return a;
+}
+SPUOP V vsar32(V a, V n) {
+    V m = _mm_srai_epi32(_mm_slli_epi32(n, 27), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 16), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 28), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 8), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 29), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 4), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 30), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 2), m);
+    m = _mm_srai_epi32(_mm_slli_epi32(n, 31), 31); a = _mm_blendv_epi8(a, _mm_srai_epi32(a, 1), m);
+    return a;
+}
+SPUOP V vshl16(V a, V n) {
+    V m = _mm_srai_epi16(_mm_slli_epi16(n, 12), 15); a = _mm_blendv_epi8(a, _mm_slli_epi16(a, 8), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 13), 15); a = _mm_blendv_epi8(a, _mm_slli_epi16(a, 4), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 14), 15); a = _mm_blendv_epi8(a, _mm_slli_epi16(a, 2), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 15), 15); a = _mm_blendv_epi8(a, _mm_slli_epi16(a, 1), m);
+    return a;
+}
+SPUOP V vshr16(V a, V n) {
+    V m = _mm_srai_epi16(_mm_slli_epi16(n, 12), 15); a = _mm_blendv_epi8(a, _mm_srli_epi16(a, 8), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 13), 15); a = _mm_blendv_epi8(a, _mm_srli_epi16(a, 4), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 14), 15); a = _mm_blendv_epi8(a, _mm_srli_epi16(a, 2), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 15), 15); a = _mm_blendv_epi8(a, _mm_srli_epi16(a, 1), m);
+    return a;
+}
+SPUOP V vsar16(V a, V n) {
+    V m = _mm_srai_epi16(_mm_slli_epi16(n, 12), 15); a = _mm_blendv_epi8(a, _mm_srai_epi16(a, 8), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 13), 15); a = _mm_blendv_epi8(a, _mm_srai_epi16(a, 4), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 14), 15); a = _mm_blendv_epi8(a, _mm_srai_epi16(a, 2), m);
+    m = _mm_srai_epi16(_mm_slli_epi16(n, 15), 15); a = _mm_blendv_epi8(a, _mm_srai_epi16(a, 1), m);
+    return a;
+}
+SPUOP V shl(V a, V b) {
+    const V n = _mm_and_si128(b, s32(63));
+    return _mm_and_si128(vshl32(a, _mm_and_si128(n, s32(31))), _mm_cmpgt_epi32(s32(32), n));
+}
+SPUOP V rotm(V a, V b) {
+    const V n = _mm_and_si128(_mm_sub_epi32(_mm_setzero_si128(), b), s32(63));
+    return _mm_and_si128(vshr32(a, _mm_and_si128(n, s32(31))), _mm_cmpgt_epi32(s32(32), n));
+}
+SPUOP V rotma(V a, V b) {
+    const V n = _mm_and_si128(_mm_sub_epi32(_mm_setzero_si128(), b), s32(63));
+    return _mm_blendv_epi8(_mm_srai_epi32(a, 31), vsar32(a, _mm_and_si128(n, s32(31))), _mm_cmpgt_epi32(s32(32), n));
+}
 SPUOP V rot(V a, V b) {
-    V n = _mm_and_si128(b, s32(31));
-    return _mm_or_si128(_mm_sllv_epi32(a, n), _mm_srlv_epi32(a, _mm_sub_epi32(s32(32), n)));
+    const V n = _mm_and_si128(b, s32(31)), rn = _mm_and_si128(_mm_sub_epi32(s32(32), n), s32(31));
+    return _mm_or_si128(vshl32(a, n), vshr32(a, rn));
 }
 SPUOP V shli(V a, int32_t n) { n &= 63; return n > 31 ? _mm_setzero_si128() : _mm_slli_epi32(a, n); }
 SPUOP V rotmi(V a, int32_t n) { n = -n & 63; return n > 31 ? _mm_setzero_si128() : _mm_srli_epi32(a, n); }
@@ -153,20 +208,20 @@ SPUOP V hi16() { return s32((int)0xffff0000); }
 SPUOP V nlo(V n, int m) { return _mm_and_si128(n, s32(m)); }
 SPUOP V nhi(V n, int m) { return _mm_and_si128(_mm_srli_epi32(n, 16), s32(m)); }
 SPUOP V shlh(V a, V b) {
-    return _mm_blend_epi16(_mm_sllv_epi32(a, nlo(b, 31)), _mm_sllv_epi32(_mm_and_si128(a, hi16()), nhi(b, 31)), 0xaa);
+    const V n = _mm_and_si128(b, s16(31));
+    return _mm_and_si128(vshl16(a, _mm_and_si128(n, s16(15))), _mm_cmpgt_epi16(s16(16), n));
 }
 SPUOP V rothm(V a, V b) {
-    V n = _mm_sub_epi16(_mm_setzero_si128(), b);
-    return _mm_blend_epi16(_mm_srlv_epi32(_mm_and_si128(a, s32(0xffff)), nlo(n, 31)), _mm_srlv_epi32(a, nhi(n, 31)), 0xaa);
+    const V n = _mm_and_si128(_mm_sub_epi16(_mm_setzero_si128(), b), s16(31));
+    return _mm_and_si128(vshr16(a, _mm_and_si128(n, s16(15))), _mm_cmpgt_epi16(s16(16), n));
 }
 SPUOP V rotmah(V a, V b) {
-    V n = _mm_sub_epi16(_mm_setzero_si128(), b);
-    return _mm_blend_epi16(_mm_srav_epi32(xshw(a), nlo(n, 31)), _mm_srav_epi32(a, nhi(n, 31)), 0xaa);
+    const V n = _mm_and_si128(_mm_sub_epi16(_mm_setzero_si128(), b), s16(31));
+    return _mm_blendv_epi8(_mm_srai_epi16(a, 15), vsar16(a, _mm_and_si128(n, s16(15))), _mm_cmpgt_epi16(s16(16), n));
 }
 SPUOP V roth(V a, V b) {
-    V l = _mm_shufflehi_epi16(_mm_shufflelo_epi16(a, _MM_SHUFFLE(2, 2, 0, 0)), _MM_SHUFFLE(2, 2, 0, 0));
-    V h = _mm_shufflehi_epi16(_mm_shufflelo_epi16(a, _MM_SHUFFLE(3, 3, 1, 1)), _MM_SHUFFLE(3, 3, 1, 1));
-    return _mm_blend_epi16(_mm_srli_epi32(_mm_sllv_epi32(l, nlo(b, 15)), 16), _mm_sllv_epi32(h, nhi(b, 15)), 0xaa);
+    const V n = _mm_and_si128(b, s16(15)), rn = _mm_and_si128(_mm_sub_epi16(s16(16), n), s16(15));
+    return _mm_or_si128(vshl16(a, n), vshr16(a, rn));
 }
 SPUOP V shlhi(V a, int32_t n) { n &= 31; return n > 15 ? _mm_setzero_si128() : _mm_slli_epi16(a, n); }
 SPUOP V rothmi(V a, int32_t n) { n = -n & 31; return n > 15 ? _mm_setzero_si128() : _mm_srli_epi16(a, n); }
@@ -319,22 +374,26 @@ __forceinline inline uint32_t double_to_ext(double v) {
 }
 // a * b + c; products of 24-bit significands are exact in double, and truncating to 53 bits and then to 24
 // equals truncating once.
-__forceinline inline __m256d ext_to_double4(V x) {
-    const __m256i e0 = _mm256_cvtepi32_epi64(_mm_cmpeq_epi32(_mm_and_si128(x, s32(0x7f800000)), _mm_setzero_si128())), w = _mm256_cvtepu32_epi64(x);
-    const __m256i mag = _mm256_add_epi64(_mm256_slli_epi64(_mm256_and_si256(w, _mm256_set1_epi64x(0x7fffffff)), 29), _mm256_set1_epi64x(896ll << 52));
-    return _mm256_castsi256_pd(_mm256_or_si256(_mm256_andnot_si256(e0, mag), _mm256_slli_epi64(_mm256_srli_epi64(w, 31), 63)));
+__forceinline inline __m128d ext_to_double2(V x) { // two SPU words in the low two dwords -> two doubles
+    const V e0 = _mm_cvtepi32_epi64(_mm_cmpeq_epi32(_mm_and_si128(x, s32(0x7f800000)), _mm_setzero_si128())), w = _mm_cvtepu32_epi64(x);
+    const V mag = _mm_add_epi64(_mm_slli_epi64(_mm_and_si128(w, _mm_set1_epi64x(0x7fffffff)), 29), _mm_set1_epi64x(896ll << 52));
+    return _mm_castsi128_pd(_mm_or_si128(_mm_andnot_si128(e0, mag), _mm_slli_epi64(_mm_srli_epi64(w, 31), 63)));
+}
+__forceinline inline V ext_fma_pair(V a, V b, V c) { // two lanes, packed into the low 64 bits
+    const __m128d d = _mm_add_pd(_mm_mul_pd(ext_to_double2(a), ext_to_double2(b)), ext_to_double2(c));
+    const V db = _mm_castpd_si128(d);
+    const V m = _mm_and_si128(db, _mm_set1_epi64x(INT64_MAX)), s = _mm_slli_epi64(_mm_srli_epi64(db, 63), 31);
+    V r = _mm_srli_epi64(_mm_sub_epi64(m, _mm_set1_epi64x(896ll << 52)), 29);
+    r = _mm_blendv_epi8(r, _mm_set1_epi64x(0x7fffffff), _mm_cmpgt_epi64(m, _mm_set1_epi64x((1152ll << 52) - 1)));              // above the range: the largest value
+    r = _mm_and_si128(_mm_or_si128(r, s), _mm_cmpgt_epi64(m, _mm_set1_epi64x((897ll << 52) - 1)));                          // below it: +0
+    return _mm_shuffle_epi32(r, _MM_SHUFFLE(3, 1, 2, 0));
 }
 __declspec(noinline) inline V __vectorcall ext_fma(V a, V b, V c) {
     // A factor that is zero, or denormal and so zero to the SPU, makes the product +0 whatever the other factor is; such lanes are common, an SPU number beyond the
     // host's range times zero (depth of field). With the other factor cleared as well the host computes them exactly, and the full form below is left for the rest.
     const V z = _mm_or_si128(_mm_cmpeq_epi32(_mm_and_si128(a, s32(0x7f800000)), _mm_setzero_si128()), _mm_cmpeq_epi32(_mm_and_si128(b, s32(0x7f800000)), _mm_setzero_si128()));
     if (_mm_movemask_epi8(z)) { const V r = i(_mm_fmadd_ps(f(_mm_andnot_si128(z, a)), f(_mm_andnot_si128(z, b)), f(c))); if (!ext(r)) return pz(r); }
-    const __m256i d = _mm256_castpd_si256(_mm256_add_pd(_mm256_mul_pd(ext_to_double4(a), ext_to_double4(b)), ext_to_double4(c)));
-    const __m256i m = _mm256_and_si256(d, _mm256_set1_epi64x(INT64_MAX)), s = _mm256_slli_epi64(_mm256_srli_epi64(d, 63), 31);
-    __m256i r = _mm256_srli_epi64(_mm256_sub_epi64(m, _mm256_set1_epi64x(896ll << 52)), 29);
-    r = _mm256_blendv_epi8(r, _mm256_set1_epi64x(0x7fffffff), _mm256_cmpgt_epi64(m, _mm256_set1_epi64x((1152ll << 52) - 1)));              // above the range: the largest value
-    r = _mm256_and_si256(_mm256_or_si256(r, s), _mm256_cmpgt_epi64(m, _mm256_set1_epi64x((897ll << 52) - 1)));                          // below it: +0
-    return _mm256_castsi256_si128(_mm256_permutevar8x32_epi32(r, _mm256_setr_epi32(0, 2, 4, 6, 1, 3, 5, 7)));
+    return _mm_unpacklo_epi64(ext_fma_pair(a, b, c), ext_fma_pair(_mm_srli_si128(a, 8), _mm_srli_si128(b, 8), _mm_srli_si128(c, 8)));
 }
 SPUOP V fneg(V a) { return _mm_xor_si128(a, s32(INT32_MIN)); }
 SPUOP V fone() { return s32(0x3f800000); }

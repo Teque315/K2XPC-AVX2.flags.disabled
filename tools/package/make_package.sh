@@ -65,7 +65,7 @@ K2XPC contains nothing of the game. It needs your own Killzone 2, put in the fol
     Both updates in one folder (as a PS3 leaves them) works, and so do the two in folders of their own: K2XPC puts them together in
     its userdata folder without changing yours. READ ME - WHAT GOES HERE.txt in that folder shows an example.
 
-You need: Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX2 (2013 or newer), about 300 MB free.
+You need: Windows 10 or 11 (64-bit), a graphics card with Vulkan, a processor with AVX, FMA3, F16C and BMI1 (AMD FX-8350 or newer, Intel Core 4th generation or newer), about 300 MB free.
 Put this folder somewhere you can write to (not Program Files).
 
 1. Put the game and both updates in UPDATE AND GAME DATA HERE, or keep them where they are and pick their folder with CHOOSE FOLDER.

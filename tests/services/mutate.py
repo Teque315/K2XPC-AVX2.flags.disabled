@@ -24,7 +24,7 @@ M = [
     ('offline.cpp', 'st32(P(o + 4), 0x80130190);', 'st32(P(o + 4), 0);', 'system'),                                   # claims to be online
     ('fiber.cpp', 'v.host == me && still_saved(s, c)', 'v.host == me', 'fibers'),
 ]
-flags = ('-nologo -TP -EHsc -O2 -DNDEBUG -std:c++20 -MT -march=x86-64-v3 -clang:-ffp-contract=off -fno-strict-aliasing -W0 -D_CRT_SECURE_NO_WARNINGS').split()
+flags = ('-nologo -TP -EHsc -O2 -DNDEBUG -std:c++20 -MT -march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 -clang:-ffp-contract=off -fno-strict-aliasing -W0 -D_CRT_SECURE_NO_WARNINGS').split()
 objs = glob.glob(B + '/CMakeFiles/services_tests.dir/**/*.obj', recursive=True) + glob.glob(B + '/CMakeFiles/kz_ppu.dir/**/*.obj', recursive=True) + glob.glob(B + '/**/kz_spu.lib', recursive=True) + glob.glob(B + '/kz_gpu.lib')
 vulkan = glob.glob(os.environ.get('VULKAN_SDK', 'C:/VulkanSDK/*') + '/Lib/vulkan-1.lib')[-1:]
 missed, env = 0, dict(os.environ, KZ_MUTE='1')

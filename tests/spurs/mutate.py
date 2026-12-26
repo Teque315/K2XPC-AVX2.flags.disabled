@@ -23,7 +23,7 @@ M = [
     (SRC + 'spurs.cpp', 'if (v) kick(*in, in->nspus); RET(OK);', 'RET(OK);', 'jobs'),
     (SRC + 'spurs.cpp', 'st8(P(o + 32), (u8)w.cont);', 'st8(P(o + 32), 0);', 'jobs'),                                # "all done" reported too early
 ]
-flags = ('-nologo -TP -EHsc -O2 -DNDEBUG -std:c++20 -MT -march=x86-64-v3 -clang:-ffp-contract=off -fno-strict-aliasing -W0 -D_CRT_SECURE_NO_WARNINGS').split()
+flags = ('-nologo -TP -EHsc -O2 -DNDEBUG -std:c++20 -MT -march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 -clang:-ffp-contract=off -fno-strict-aliasing -W0 -D_CRT_SECURE_NO_WARNINGS').split()
 objs = glob.glob(B + '/CMakeFiles/spurs_tests.dir/**/*.obj', recursive=True) + glob.glob(B + '/CMakeFiles/kz_ppu.dir/**/*.obj', recursive=True) + glob.glob(B + '/**/kz_spu.lib', recursive=True)
 missed = 0
 for k, (file, old, new, test) in enumerate(M):
