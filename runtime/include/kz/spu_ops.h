@@ -109,7 +109,14 @@ SPUOP V sumb(V a, V b) {
 SPUOP V xsbh(V a) { return _mm_srai_epi16(_mm_slli_epi16(a, 8), 8); }
 SPUOP V xshw(V a) { return _mm_srai_epi32(_mm_slli_epi32(a, 16), 16); }
 SPUOP V xswd(V a) {
-    return _mm_blend_epi32(a, _mm_shuffle_epi32(_mm_srai_epi32(a, 31), _MM_SHUFFLE(2, 2, 0, 0)), 0b1010);
+    // SPU xswd sign-extends lane 0 to lane 1 and lane 2 to lane 3.
+    V l0 = _mm_shuffle_epi32(a, _MM_SHUFFLE(0, 0, 0, 0));
+    V l2 = _mm_shuffle_epi32(a, _MM_SHUFFLE(2, 2, 2, 2));
+    V s0 = _mm_srai_epi32(l0, 31);
+    V s2 = _mm_srai_epi32(l2, 31);
+    V low = _mm_unpacklo_epi32(l0, s0);
+    V high = _mm_unpacklo_epi32(l2, s2);
+    return _mm_shuffle_epi32(_mm_unpacklo_epi64(low, high), _MM_SHUFFLE(3, 2, 1, 0));
 }
 
 // ---- logic
@@ -133,7 +140,8 @@ SPUOP V xorbi(V a, int32_t n) { return _mm_xor_si128(a, s8(n)); }
 SPUOP V orx(V a) {
     V t = _mm_or_si128(a, _mm_shuffle_epi32(a, _MM_SHUFFLE(1, 0, 3, 2)));
     t = _mm_or_si128(t, _mm_shuffle_epi32(t, _MM_SHUFFLE(2, 3, 0, 1)));
-    return _mm_blend_epi32(_mm_setzero_si128(), t, 0b1000);
+    // SSE2: keep lane 3 only.
+    return _mm_shuffle_epi32(t, _MM_SHUFFLE(3, 3, 3, 3));
 }
 SPUOP V selb(V a, V b, V c) { return _mm_or_si128(_mm_and_si128(c, b), _mm_andnot_si128(c, a)); }
 
