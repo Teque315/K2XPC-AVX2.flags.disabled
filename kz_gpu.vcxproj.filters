@@ -1,0 +1,79 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\counter.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\cpus.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\depth_test.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\hdr.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\icons.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\pause_screen.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\pipeline.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\post.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\post_hd.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\saturation.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\shader_fp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\shader_vp.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\state.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\surface.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\texture.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\transfer.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\trophies.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\vk.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gpu\watch.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeFiles\762b7c54190235d9ae46ae6596cc2e50\util_shaders.inc.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\gpu\util_shaders.inc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{553A023E-2268-3ACA-8707-6E236A342E94}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{E5B5618D-B5B2-3B1B-A146-56017436DFA2}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

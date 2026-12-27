@@ -1,0 +1,20 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeFiles\c49261a924cd5d8acbbaeba751d8a49f\k2xpc_game_import.lib.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeFiles\26af811ba1c4ccbfd84cb41fb80f2522\k2xpc_game_import.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+    <CustomBuild Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeFiles\k2xpc_game_import" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{553A023E-2268-3ACA-8707-6E236A342E94}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

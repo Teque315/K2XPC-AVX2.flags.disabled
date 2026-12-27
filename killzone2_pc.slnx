@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Solution>
+	<Configurations>
+		<BuildType Name="Debug"/>
+		<BuildType Name="Release"/>
+		<BuildType Name="MinSizeRel"/>
+		<BuildType Name="RelWithDebInfo"/>
+		<Platform Name="x64"/>
+	</Configurations>
+	<Project Path="ALL_BUILD.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="b25d8adb-8cf5-378e-9cff-73f83ed28b91" DefaultStartup="true">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="k2xpc_game.vcxproj"/>
+		<BuildDependency Project="k2xpc_skip.vcxproj"/>
+		<BuildDependency Project="kz2.vcxproj"/>
+		<BuildDependency Project="kz_gpu.vcxproj"/>
+		<BuildDependency Project="kz_ppu.vcxproj"/>
+		<BuildDependency Project="generated/spu/kz_spu.vcxproj"/>
+		<Build Solution="Debug|*" Project="false"/>
+		<Build Solution="Release|*" Project="false"/>
+		<Build Solution="MinSizeRel|*" Project="false"/>
+		<Build Solution="RelWithDebInfo|*" Project="false"/>
+	</Project>
+	<Project Path="ZERO_CHECK.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="3c245b66-5820-3ece-9552-850eb1a7841c"/>
+	<Project Path="k2xpc_game.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="f88817a0-467d-376c-8a8a-ed5cf1ac9118">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="kz2.vcxproj"/>
+		<BuildDependency Project="kz_ppu.vcxproj"/>
+		<BuildDependency Project="generated/spu/kz_spu.vcxproj"/>
+	</Project>
+	<Project Path="k2xpc_game_import.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="4a303d6c-a606-33a4-9e53-b342a36da3b7">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="k2xpc_skip.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="3cf7210f-899a-306f-9297-1eeb3d5cd28f">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="kz2.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="7838288f-2368-34cc-a3e0-e5cc48e204a3">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="k2xpc_game_import.vcxproj"/>
+		<BuildDependency Project="kz_gpu.vcxproj"/>
+	</Project>
+	<Project Path="kz_gpu.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="995c4638-1fbc-3cf2-bfcc-0268f5b726f9">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="kz_ppu.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="ad1f90d0-d5d3-3c75-95bc-b6418a85b162">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="generated/spu/kz_spu.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="a8c48a09-cf02-3306-b4ff-5196ac8675e7">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
+	<Project Path="post_tests.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="c635f5fa-61c9-3b79-9dc2-e794a073a036">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="kz_gpu.vcxproj"/>
+	</Project>
+	<Project Path="rsx_tests.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="a294e759-7fc9-3d81-b09d-cbd617a547c8">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="kz_gpu.vcxproj"/>
+	</Project>
+	<Project Path="rsxreplay.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="be4d30d2-2338-384f-9ba7-04ec6ced3efd">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="kz_gpu.vcxproj"/>
+	</Project>
+	<Project Path="services_tests.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="e57b0945-7113-3db7-aa17-7d2033bf4b93">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="kz_gpu.vcxproj"/>
+		<BuildDependency Project="kz_ppu.vcxproj"/>
+		<BuildDependency Project="generated/spu/kz_spu.vcxproj"/>
+	</Project>
+	<Project Path="spurs_tests.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="1d936ac1-ef43-34d1-91b5-c1267cd98aad">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="kz_gpu.vcxproj"/>
+		<BuildDependency Project="kz_ppu.vcxproj"/>
+		<BuildDependency Project="generated/spu/kz_spu.vcxproj"/>
+	</Project>
+</Solution>

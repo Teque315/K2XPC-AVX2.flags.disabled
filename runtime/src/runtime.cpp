@@ -105,6 +105,7 @@ void mem_commit(u32 a, u32 n) {
 #endif
 static constexpr u32 MAP_LO = 0x30000000, MAP_HI = KZ_MAP_HI;
 static std::mutex view_lock; static std::map<u32, u32> view_free; // placeholder runs: address -> size
+#ifdef _WIN32
 static decltype(&VirtualAlloc2) p_alloc2; static decltype(&MapViewOfFile3) p_map3; static decltype(&UnmapViewOfFile2) p_unmap2;
 void mem_init() {
     HMODULE k = GetModuleHandleW(L"kernelbase.dll"); p_alloc2 = (decltype(p_alloc2))GetProcAddress(k, "VirtualAlloc2"); p_map3 = (decltype(p_map3))GetProcAddress(k, "MapViewOfFile3"); p_unmap2 = (decltype(p_unmap2))GetProcAddress(k, "UnmapViewOfFile2");
@@ -133,6 +134,37 @@ void section_unmap(u32 a, u32 n) {
     if (sz != n && !VirtualFree(g_mem + lo, sz, MEM_RELEASE | MEM_COALESCE_PLACEHOLDERS)) kz_fatal(nullptr, "cannot join guest address space at %08X (error %lu)", lo, GetLastError());
     view_free[lo] = sz;
 }
+#else
+#include <cerrno>
+#include <cstring>
+#include <dlfcn.h>
+#include <sys/mman.h>
+#include <sys/prctl.h>
+#include <ctime>
+#include <sys/resource.h>
+#include <unistd.h>
+// Linux: one reservation of address space; a shared memory object is a file in memory (memfd), mapped over a part of it wherever the guest asks for it.
+void mem_init() {
+    rlimit files; if (!getrlimit(RLIMIT_NOFILE, &files)) { files.rlim_cur = files.rlim_max; setrlimit(RLIMIT_NOFILE, &files); } // each shared memory object is one
+    const u64 all = (1ull << 32) + 0x10000;      // as above: the last 64 KB stay unmapped
+    void* p = mmap(nullptr, all, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0); if (p == MAP_FAILED) kz_fatal(nullptr, "cannot reserve guest address space (%s)", strerror(errno));
+    g_mem = (u8*)p; winlite_watch_pages(g_mem, all); if (getenv("KZ_KBM_LOG")) kz_log("guest memory at %p", g_mem); view_free[MAP_LO] = MAP_HI - MAP_LO;
+}
+void* section_create(u32 n) { const int f = memfd_create("kz2 shared memory", MFD_CLOEXEC); if (f < 0) return nullptr; if (ftruncate(f, n)) { close(f); return nullptr; } return (void*)(intptr_t)(f + 1); } // zeroed
+void section_close(void* s) { close((int)(intptr_t)s - 1); }
+bool section_map(void* s, u32 a, u32 n, bool readonly) {
+    std::lock_guard g(view_lock); auto i = view_free.upper_bound(a); if (a & 0xFFFF || n & 0xFFFF || i == view_free.begin()) return false; --i; u32 f = i->first, fs = i->second; if ((u64)a + n > (u64)f + fs) return false;
+    if (mmap(g_mem + a, n, readonly ? PROT_READ : PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, (int)(intptr_t)s - 1, 0) == MAP_FAILED) kz_fatal(nullptr, "cannot map shared memory at %08X (%s)", a, strerror(errno));
+    winlite_pages_are(g_mem + a, n, readonly ? PAGE_READONLY : PAGE_READWRITE); view_free.erase(i); if (a > f) view_free[f] = a - f; if (a + n < f + fs) view_free[a + n] = f + fs - a - n; return true;
+}
+void section_unmap(u32 a, u32 n) {
+    std::lock_guard g(view_lock); if (mmap(g_mem + a, n, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) == MAP_FAILED) kz_fatal(nullptr, "cannot unmap shared memory at %08X (%s)", a, strerror(errno));
+    winlite_pages_are(g_mem + a, n, 0); rsx_discard(a, n);
+    auto i = view_free.lower_bound(a); u32 lo = a, sz = n; if (i != view_free.end() && i->first == a + n) { sz += i->second; i = view_free.erase(i); }
+    if (i != view_free.begin()) { auto p = std::prev(i); if (p->first + p->second == a) { lo = p->first; sz += p->second; view_free.erase(p); } }
+    view_free[lo] = sz;
+}
+#endif
 u32 mem_alloc(u32 n, u32 align) {
     std::lock_guard g(mem_lock);
     n = (n + 0xFFFF) & ~0xFFFFu; if (align < 0x10000) align = 0x10000;
@@ -175,6 +207,11 @@ static u32 stack_alloc(u32 n) {
 void thread_critical() { if (const char* e = getenv("KZ_PRIO")) SetThreadPriority(GetCurrentThread(), atoi(e)); THREAD_POWER_THROTTLING_STATE t{ THREAD_POWER_THROTTLING_CURRENT_VERSION, THREAD_POWER_THROTTLING_EXECUTION_SPEED, 0 }; SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &t, sizeof t); }
 static const bool exact_main = [] { const char* e = getenv("KZ_EXACT_MAIN"); return e ? *e != '0' : cpu_count() >= 8; }();
 static bool short_poll() { thread_local const bool main = exact_main && tl_thread && tl_thread->name == "main"; return main; }
+#ifndef _WIN32
+extern std::atomic<int> kz_ab;                  // tests: linux/tools/ab.py flips it in the running game (winlite.cpp); 0 for players
+// Linux wakes a thread within some 5 us of the time it asked for (timer slack 1 ns, runtime start), so nothing here waits awake: on a Steam Deck the processor and the graphics chip share 15 W, and what one wastes the other lacks.
+void nap(u64 us) { static thread_local bool sharp; if (!sharp) { sharp = true; prctl(PR_SET_TIMERSLACK, 1ul, 0, 0, 0); } timespec t{ (time_t)(us / 1000000), (long)(us % 1000000) * 1000 }; nanosleep(&t, nullptr); }
+#endif
 void sleep_us(u64 us) {
     static const u64 hz = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return (u64)f.QuadPart; }();
     auto now = [] { LARGE_INTEGER t; QueryPerformanceCounter(&t); return (u64)t.QuadPart; };
@@ -183,19 +220,46 @@ void sleep_us(u64 us) {
     if (us >= 1000 || t - polling_since > (short_poll() ? hz / 50 : hz / 1000)) {
         LARGE_INTEGER due; due.QuadPart = -(LONGLONG)std::clamp<u64>(us, 400, 1ull << 40) * 10;
         if (timer && SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); else Sleep((DWORD)std::max<u64>(us / 1000, 1));
-    } else for (const u64 end = t + us * hz / 1000000; now() < end;) { if (us > 20) SwitchToThread(); for (int i = 0; i < 8; i++) _mm_pause(); }
+    }
+#ifndef _WIN32
+    else if (us > 5) nap(us);
+    else if (t - polling_since > hz / 100000) nap(40); // the main thread asks some thousand times a frame, 1 us apart, whether jobs are done; the first 10 us awake, then with short sleeps (15 us: 6,500 calls a second and 0.3 ms more a frame)
+#endif
+    else for (const u64 end = t + us * hz / 1000000; now() < end;) { if (us > 20) SwitchToThread(); for (int i = 0; i < 8; i++) _mm_pause(); }
     last = now();
 }
 
 // The engine's pause between two looks at something it waits for (sys_timer_usleep). Where the main thread waits for all jobs of a frame (1.29: sub_62720) it looks once per
 // millisecond, which costs nothing at 30 fps; here it looks at the same counters all the time and goes on when all are zero.
 extern std::atomic<u64> main_loop_start; // sampler.cpp
+// KZ_LOAD_LOG=1: how long each stop for loading was
+static const bool load_log = getenv("KZ_LOAD_LOG") != nullptr; static thread_local struct { u64 from = 0, last = 0; u32 lr = 0; } load_stop;
 void game_sleep(PPUContext& ctx) {
     const u64 us = ctx.r[3];
+    if (load_log && load_stop.from && gcm_time_ns() - load_stop.last > 12000000) { kz_log("load wait: %.0f ms (%X)", (load_stop.last - load_stop.from) / 1e6, load_stop.lr); load_stop.from = 0; }
     if ((u32)ctx.lr == 0x627CC && us <= 1000 && short_poll()) {
         const u32 n = ld32(g_mem + 0x11F1460), table = ld32(g_mem + 0x11F1464); if (n && n <= 64 && table) {
-            for (const u64 t0 = gcm_time_ns(); gcm_time_ns() - t0 < us * 1000;) { bool busy = false; for (u32 i = 0; i < n && !busy; i++) busy = ld32(g_mem + ld32(g_mem + table + i * 4) + 16) != 0; if (!busy) { main_loop_start = gcm_time_ns(); return; } if (static const bool tl = getenv("KZ_TIMELINE"); tl) { static u32 last; u32 m = 0; for (u32 i = 0; i < n; i++) if (ld32(g_mem + ld32(g_mem + table + i * 4) + 16)) m |= 1u << i; if (m != last) timeline("busy queues", last = m, ld32(g_mem + table + 4 * __builtin_ctz(m | 1u << 31))); } for (int i = 0; i < 24; i++) _mm_pause(); }
+            for (const u64 t0 = gcm_time_ns(); gcm_time_ns() - t0 < us * 1000;) { bool busy = false; for (u32 i = 0; i < n && !busy; i++) busy = ld32(g_mem + ld32(g_mem + table + i * 4) + 16) != 0; if (!busy) { main_loop_start = gcm_time_ns(); return; }
+#ifndef _WIN32
+                nap(30);
+#endif
+                if (static const bool tl = getenv("KZ_TIMELINE"); tl) { static u32 last; u32 m = 0; for (u32 i = 0; i < n; i++) if (ld32(g_mem + ld32(g_mem + table + i * 4) + 16)) m |= 1u << i; if (m != last) timeline("busy queues", last = m, ld32(g_mem + table + 4 * __builtin_ctz(m | 1u << 31))); } for (int i = 0; i < 24; i++) _mm_pause(); }
             return; } }
+    // The thread that loads the parts of a level (6682E8) looks for work every 60 ms, says that it is done only after another 60 ms, and looks every 10 ms whether the frames that still showed the old part are over. While
+    // the game stands still for it, it looks as often as the game does, and else every 10 ms: what is loaded in time stops nothing.
+    static std::mutex load_lock; static std::condition_variable load_asked; static u64 load_asks = 0, load_frames = 0; // under the lock; the second one: when it last waited for frames
+    if (us == 60000 || us == 10000) if (static thread_local const bool loads = tl_thread && tl_thread->name == "Asset Streaming Thread"; loads) {
+        std::unique_lock l(load_lock); const u64 seen = load_asks; const bool frames = us == 10000; if (frames) load_frames = gcm_time_ns();
+        // It counts how often it looks for the frames, and gives up (it stops the game) after 500 times, 5 s: there it only looks early when a frame has come.
+        const auto count = [] { return ld32(g_mem + ld32(g_mem + 0xED1340) + 968); }; const u32 had = frames ? count() : 0; load_asked.wait_for(l, std::chrono::milliseconds(10), [&] { return load_asks != seen && (!frames || count() != had); }); return; }
+    // "Is it loaded yet?" (667E38, 667EC8, 668C30): the engine looks ten times a second while the game stands still, when a new part of a level is due or a checkpoint comes. Looking again after 1 ms ends that stop as soon as the data is there.
+    if (us == 100000) { static const u32 poll = [] { const char* e = getenv("KZ_LOAD_POLL"); return e ? (u32)atoi(e) : 1000u; }(); if (poll < 5000) {
+            bool frames; const u64 now = gcm_time_ns(); { std::lock_guard l(load_lock); load_asks++; frames = now - load_frames < 20000000; } load_asked.notify_one();
+            // It waits for four frames, and the loading screen (2E6F98) draws one every 33 ms: it keeps the time of the last one here. For these four it may draw as often as the game does at 120 frames a second, each when the one before has been shown.
+            if (static u64 drawn = 0, shown = ~0ull; frames && now - drawn >= 8000000 && gcm_flips() != shown) { drawn = now; shown = gcm_flips(); stf32(g_mem + 0xF09D58, -1e6f); }
+        }
+        if (load_log) { if (!load_stop.from) { load_stop.from = gcm_time_ns(); load_stop.lr = (u32)ctx.lr; } sleep_us(poll); load_stop.last = gcm_time_ns(); return; }
+        sleep_us(poll); return; }
     sleep_us(us);
 }
 
@@ -234,8 +298,12 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* e) {
     if (r.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && tl_thread) {
         u64 a = r.ExceptionInformation[1] - (u64)g_mem;
         if (a < (1ull << 32) + 0x10000) { // where in the host code: a generated function of the game module, named by its PDB (llvm-symbolizer)
+#ifdef _WIN32
             HMODULE m = nullptr; wchar_t mn[MAX_PATH] = L"?"; GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)r.ExceptionAddress, &m); if (m) GetModuleFileNameW(m, mn, MAX_PATH);
             const wchar_t* base_name = wcsrchr(mn, L'\\'); kz_fatal(&tl_thread->ctx, "guest %s of unmapped address %08llX (host code %ls+%llX)", r.ExceptionInformation[0] ? "write" : "read", a, base_name ? base_name + 1 : mn, (u64)((u8*)r.ExceptionAddress - (u8*)m));
+#else
+            Dl_info at{}; dladdr(r.ExceptionAddress, &at); const char* mn = at.dli_fname ? at.dli_fname : "?", * base_name = strrchr(mn, '/'); kz_fatal(&tl_thread->ctx, "guest %s of unmapped address %08llX (host code %s+%llX)", r.ExceptionInformation[0] ? "write" : "read", a, base_name ? base_name + 1 : mn, (u64)((u8*)r.ExceptionAddress - (u8*)at.dli_fbase));
+#endif
         }
         kz_fatal(&tl_thread->ctx, "host access violation at %p, address %llX", r.ExceptionAddress, r.ExceptionInformation[1]);
     }

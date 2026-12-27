@@ -2,6 +2,8 @@
 // test_pad live [s] shows the connected PS3, PS4 or PS5 controller for s seconds, read-only apart from the light bar
 #include "../../runtime/src/pad.h"
 #include "../../runtime/src/hands.h"
+#include "../../runtime/src/steam_pad.h"
+#include "../../runtime/src/stick_zone.h"
 #include "../../runtime/src/ps3pad.h"
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +24,55 @@ template <class F, class G> static double valve_run(Hands& h, double& valve, int
         if ((valve - from) * way >= angle) return (tick + 1) * dt;
     }
     return 99;
+}
+// GYRO AIMING (gyro.h): the controller held tipped back by `tip` degrees, turned about the world's upright and about its own left-right axis at so many degrees a second, with an error of the gyroscope
+struct Turned { double right, up; };
+static Turned gyro_run(double tip, double right, double up, double roll, float error, double seconds, double still = 0) {
+    GyroSense g; double t = 100, wob = 0; const double k = 3.14159265 / 180, c = std::cos(tip * k), s = std::sin(tip * k); // lying flat the world's up is y; tipped back it leans to the upper edge, -z
+    auto feed = [&](double r, double u, double z, double sec, bool hand) { for (int i = 0; i < sec * 250; i++) { t += .004; wob += hand ? .7 : 0; const float w[3] = { (float)(u + 3 * std::sin(wob)) * hand + (float)u * !hand + error, (float)(-r * c) + error, (float)(r * s + z) + error }, a[3] = { 0, (float)c, (float)-s }; g.add(w, a, t); } };
+    feed(0, 0, 0, still, false); double r0, u0, r1, u1; g.way(t, r0, u0); feed(right, up, roll, seconds, true); g.way(t, r1, u1); return { r1 - r0, u1 - u0 };
+}
+// GYRO TYPE: held tipped back and then leaning with its right side down, turned about the room's upright and about the level line its left-right axis points along, by hand's trembling as well
+static Turned gyro_room(bool world, double tip, double lean, double right, double up, double seconds = 1) {
+    gyro_world = world; GyroSense g; double t = 50, wob = 0; const double k = 3.14159265358979 / 180, ct = std::cos(tip * k), st = std::sin(tip * k), cl = std::cos(lean * k), sl = std::sin(lean * k);
+    double U[3] = { -sl, cl * ct, -cl * st }; // the room's upright as the controller sees it; it moves as the controller turns
+    auto feed = [&](double r, double u, double sec, bool hand) { for (int i = 0; i < sec * 1000; i++) { wob += .175; double w[3]; const double n = std::sqrt(1 - U[0] * U[0]), H[3] = { n, n > 1e-6 ? -U[1] * U[0] / n : 0, n > 1e-6 ? -U[2] * U[0] / n : 0 };
+        for (int j = 0; j < 3; j++) w[j] = -r * U[j] + u * H[j] + (hand ? 2 * std::sin(wob + j) : 0); const double d = .001 * k, x = U[0], y = U[1], z = U[2]; U[0] -= (w[1] * z - w[2] * y) * d; U[1] -= (w[2] * x - w[0] * z) * d; U[2] -= (w[0] * y - w[1] * x) * d;
+        const double m = std::sqrt(U[0] * U[0] + U[1] * U[1] + U[2] * U[2]); for (double& c : U) c /= m; t += .001; if (i % 4 == 3) { const float v[3] = { (float)w[0], (float)w[1], (float)w[2] }, a[3] = { (float)U[0], (float)U[1], (float)U[2] }; g.add(v, a, t); } } };
+    feed(0, 0, .5, true); double r0, u0, r1, u1; g.way(t, r0, u0); feed(right, up, seconds, true); g.way(t, r1, u1); gyro_world = false; return { r1 - r0, u1 - u0 };
+}
+static void test_gyro_type() {
+    for (double tip : { 0., 20., 45., 70., 90. }) for (double lean : { -60., -30., -10., 0., 10., 30., 60. }) for (double right : { -90., 0., 40. }) for (double up : { -50., 0., 25. }) {
+        const auto w = gyro_room(true, tip, lean, right, up); check(std::fabs(w.right - right) < .6 && std::fabs(w.up - up) < .6, "world space: the room's directions at any hold"); }
+    for (double tip : { 0., 90. }) for (double right : { -90., 40. }) for (double up : { -50., 25. }) { const auto w = gyro_room(true, tip, 0, right, up), p = gyro_room(false, tip, 0, right, up); check(std::fabs(w.right - p.right) < .6 && std::fabs(w.up - p.up) < .6, "held level both are the same"); }
+    const auto p = gyro_room(false, 0, 30, 40, 0), q = gyro_room(true, 0, 30, 40, 0); check(p.up > 18 && std::fabs(q.up) < .6, "leaning they differ: player space goes by the controller's own axis");
+    for (double lean : { 80., 86., 90. }) { const auto w = gyro_room(true, 0, lean, 40, 0), s = gyro_room(true, 0, std::min(lean, 89.9), 0, 40); check(std::fabs(w.right - 40) < .6 && std::fabs(w.up) < 2 && s.up < (lean < 83 ? 40 : 1) && s.up > -2, "on its side up and down fades out, sideways stays"); }
+    // changed in the middle of a turn: the sum goes on without a jump
+    GyroSense g; double t = 9, r, u, had = 0, most = 0; const float w[3] = { 20, -34.64f, 0 }, a[3] = { -.5f, .866f, 0 }; for (int i = 0; i < 500; i++) { gyro_world = i / 50 % 2; g.add(w, a, t += .004); g.way(t, r, u); if (i) most = std::max(most, std::fabs(r - had)); had = r; } gyro_world = false; check(most < .17, "changing the type makes no jump");
+}
+static void test_gyro() {
+    for (double tip : { 0., 30., 60., 90. }) { auto a = gyro_run(tip, 40, 0, 0, 0, 2), b = gyro_run(tip, 0, 25, 0, 0, 1); if (tip == 0 || tip == 90) check(std::fabs(a.right - 80) < 1, "right turns right, as far"); check(a.right > 75 && a.right < 85 && std::fabs(a.up) < 1.5, "held at any angle"); check(std::fabs(b.up - 25) < 1.5 && std::fabs(b.right) < 1, "tipping back looks up"); }
+    check(std::fabs(gyro_run(0, 0, 0, 60, 0, 1).right) < 1, "a steering wheel turns nothing"); check(std::fabs(gyro_run(45, -40, 0, 0, 0, 1).right + 40) < 2, "left");
+    auto d = gyro_run(45, 0, 0, 0, 2, 5, 3); check(std::fabs(d.right) < .5 && std::fabs(d.up) < 1, "what it says at rest is taken off"); 
+    GyroSense g; double t = 5, r, u; const float w[3] = { 0, -100, 0 }, a[3] = { 0, 1, 0 }; for (int i = 0; i < 100; i++) g.add(w, a, t += .004); g.way(t, r, u); double r2; g.way(t + .004, r2, u); check(std::fabs(r2 - r - .4) < .001, "between two samples it goes on"); g.way(t + 9, r2, u); check(r2 - r < 1.3, "but not without them");
+    g.add(w, a, t + 9); g.way(t + 9, r2, u); check(r2 - r < .01, "a gap turns nothing"); // it was away
+}
+static void test_steam() { // the reports of a Steam Deck and of a Steam Controller of 2026 (steam_pad.h)
+    uint8_t b[64] = { 1, 0, 9, 60 }; SteamReport s; auto w16 = [&](int at, int v) { put(b + at, v); }; w16(24, 1000); w16(26, -8000); w16(28, 14000); w16(30, 1638); w16(32, 3277); w16(34, -4915);
+    check(steam_report(b, 64, s) && s.deck && std::fabs(s.w[0] - 100) < .1 && std::fabs(s.w[1] + 300) < .1 && std::fabs(s.w[2] + 200) < .1 && s.a[1] > .85f && s.a[2] > .48f, "the Deck's report");
+    for (int kind : { 0x42, 0x45, 0x47 }) { memset(b, 0, 64); b[0] = (uint8_t)kind; w16(34, 1000); w16(36, -8000); w16(38, 14000); w16(40, 1638); w16(42, 3277); w16(44, -4915); SteamReport c; check(steam_report(b, 46, c) && !c.deck && !memcmp(c.w, s.w, 12) && !memcmp(c.a, s.a, 12), "the Steam Controller's report"); check(!steam_report(b, 40, c), "too short"); }
+    b[0] = 0x43; check(!steam_report(b, 64, s), "its battery is no report"); b[0] = 1; b[1] = 0; b[2] = 4; check(!steam_report(b, 64, s), "nor is another one of the Deck's");
+}
+// LEFT and RIGHT STICK DEADZONE (stick_zone.h): every place a stick can have, for every value of the menu
+static void test_zone() {
+    for (int x = 0; x < 256; x++) for (int y = 0; y < 256; y += 5) { uint8_t a = (uint8_t)x, b = (uint8_t)y; stick_zone(a, b, 0); CHECK(a == x && b == y); } // ORIGINAL changes nothing
+    int wrong = 0; auto len = [](int x, int y) { return std::hypot((x - 128) / 127., (y - 128) / 127.); };
+    for (int z : { 2, 4, 6, 8, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50 }) for (int x = 0; x < 256; x++) for (int y = 0; y < 256; y++) {
+        uint8_t a = (uint8_t)x, b = (uint8_t)y; stick_zone(a, b, z); const double l = len(x, y), o = len(a, b);
+        if (l * 100 < z - 1e-4) wrong += a != 128 || b != 128; else if (l * 100 > z + 1e-4) { wrong += o <= .29; /* the engine sees it at once */ if (l >= 1) wrong += a != x || b != y; else { wrong += std::fabs(std::remainder(std::atan2(b - 128, a - 128) - std::atan2(y - 128, x - 128), 6.2831853)) > .025; wrong += o > 1.008; } }
+    }
+    check(!wrong, "still below it, seen by the engine above it, the same way, a full push full");
+    for (int z : { 5, 20, 50 }) { double was = 0; bool rises = true; for (int x = 128; x < 256; x++) { uint8_t a = (uint8_t)x, b = 128; stick_zone(a, b, z); const double o = len(a, b); rises &= o >= was; was = o; } check(rises && was == 1, "further is never less"); }
 }
 static void test_hands() {
     { Hands h; h.way = -1; auto w = h.want(false, 1, 0, -.6, .6); check(!w.closed && w.hand == .6, "let go, the hands are open"); check(h.want(true, -.3, .6, -.6, .6).closed, "both buttons take hold"); }
@@ -44,7 +95,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < sec * 5; i++) { Sleep(200); if (ds4_get(0, s)) { seen++; if (seen % 5 == 1) printf("%s pads %d  buttons %02X %02X  sticks %3d %3d %3d %3d  L2 %3d R2 %3d  motion x %4d y %4d z %4d yaw %4d\n", ds4_kind(0), ds4_count(), s.d1, s.d2, s.lx, s.ly, s.rx, s.ry, s.l2, s.r2, s.sx, s.sy, s.sz, s.sg); fflush(stdout); } }
         if (!seen) puts("no PS3, PS4 or PS5 controller found"); return !seen;
     }
-    test_hands();
+    test_gyro(); test_gyro_type(); test_steam(); test_zone(); test_hands();
     uint8_t r[78] = { 1, 128, 128, 128, 128, 8 }; Ds4Calib c; PadState s;
     put(r + 21, 8192); CHECK(ds4_decode(r, 64, c, s)); CHECK(s.d1 == 0 && s.d2 == 0 && s.sx == 512 && s.sy == 399 && s.sz == 512 && s.sg == 512); // flat on a table
     const uint8_t hat[8] = { 0x10, 0x30, 0x20, 0x60, 0x40, 0xC0, 0x80, 0x90 }; for (int i = 0; i < 8; i++) { r[5] = (uint8_t)i; ds4_decode(r, 64, c, s); CHECK(s.d1 == hat[i]); }

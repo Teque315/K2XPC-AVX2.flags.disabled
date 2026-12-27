@@ -22,4 +22,11 @@ extern const RsxBackend rsx_null, rsx_vulkan;
 
 // Capture (KZ_CAPTURE=file [KZ_CAPTURE_FROM=flip KZ_CAPTURE_FLIPS=count]): the command stream and the memory the renderer reads.
 bool rsx_capturing();
+inline void words_swapped(uint32_t* __restrict d, const uint32_t* __restrict s, uint32_t n) { // big-endian words to host order
+    // SSE4.1: process two 128-bit lanes at a time without AVX2.
+    const __m128i sw = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+    uint32_t i = 0;
+    for (; i + 4 <= n; i += 4) _mm_storeu_si128((__m128i*)(d + i), _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(s + i)), sw));
+    for (; i < n; i++) d[i] = __builtin_bswap32(s[i]);
+}
 void rsx_capture_memory(u32 ea, u32 size);                             // called by the renderer before it reads guest memory

@@ -16,7 +16,7 @@
 
 namespace rsx {
 static void settle(u32 ea, u32 size); static Image* texel_storage(Surface* s); static Image* texel_image(Surface* s, bool stencil = true, u32 channels = 15); static void from_texel(Surface* s);
-Ratio res_x, res_y; u32 post_scale = 1, ms_n = 2, ms_resolve = 0, surface_epoch = 1; u64 stat_flushes, stat_flush_bytes, stat_surface_loads;
+Ratio res_x, res_y; u32 post_scale = 1, shadow_scale = 0, ms_n = 2, ms_resolve = 0, surface_epoch = 1; u64 stat_flushes, stat_flush_bytes, stat_surface_loads;
 static std::vector<std::unique_ptr<Surface>> all;
 static VkSampler nearest() { static VkSampler s = [] { SamplerKey k; k.min = k.mag = 0; return sampler_get(k); }(); return s; }
 static u32 swap_of(const Surface& s) { return s.bpp == 8 ? 2 : s.bpp == 16 ? 4 : s.bpp == 1 ? 0 : s.bpp; }
@@ -99,10 +99,10 @@ static std::atomic<u64> near_pages[1 << 14];                             // one 
 void surface_mark(u32 ea, u32 size) { for (u32 p = ea >> 12, e = (u32)(((u64)ea + size + 4095) >> 12); p < e; p++) near_pages[p >> 6].fetch_or(1ull << (p & 63), std::memory_order_relaxed); }
 bool surface_near(u32 ea) { return near_pages[ea >> 18].load(std::memory_order_relaxed) >> (ea >> 12 & 63) & 1; }
 Surface* surface_get(const SurfaceDesc& d) {
-    Surface* old = nullptr; const u32 own = !d.zfmt && d.ax * d.ay == 1 && post_input(d.ea, d.w, d.h, d.bpp) ? post_scale : res_apart(d.w) ? 1 : 0; const bool strict = res_factor() < 1; // strict: one of another scale is another surface
+    Surface* old = nullptr; const u32 own = !d.zfmt && d.ax * d.ay == 1 && post_input(d.ea, d.w, d.h, d.bpp) ? post_scale : d.map && shadow_scale ? shadow_scale : res_apart(d.w) ? 1 : 0; const bool strict = res_factor() < 1 || (d.zfmt == 1 && shadow_scale); // strict: one of another scale is another surface
     for (auto& s : all) if ((!strict || s->own == own) && s->ea == d.ea && s->pitch == d.pitch && s->bpp == d.bpp && s->zfmt == d.zfmt && s->ax == d.ax && s->ay == d.ay && s->swizzled == d.swizzled) { if (s->w >= d.w && s->h >= d.h && (!s->swizzled || (s->w == d.w && s->h == d.h))) { s->used = cur->id; return s.get(); } if (!s->swizzled) old = s.get(); }
     auto s = std::make_unique<Surface>(); s->ea = d.ea; s->pitch = d.pitch; s->ax = d.ax; s->ay = d.ay; s->bpp = d.bpp; s->zfmt = d.zfmt; s->swizzled = d.swizzled; s->w = std::max(d.w, old ? old->w : 0); s->h = std::max(d.h, old ? old->h : 0); s->used = cur->id;
-    surface_mark(s->ea, s->size()); if (!d.zfmt && s->samples() == 1 && post_input(s->ea, s->w, s->h, s->bpp)) s->own = post_scale; if (strict) s->own = own; ImageDesc i{ d.fmt, s->up_x(s->w), s->up_y(s->h), 1, 1, 1, ms_of(s->samples()), false, !d.zfmt, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (VkImageUsageFlags)(d.zfmt ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) };
+    surface_mark(s->ea, s->size()); if (!d.zfmt && s->samples() == 1 && post_input(s->ea, s->w, s->h, s->bpp)) s->own = post_scale; if (strict) s->own = own; s->map = d.map; ImageDesc i{ d.fmt, s->up_x(s->w), s->up_y(s->h), 1, 1, 1, ms_of(s->samples()), false, !d.zfmt, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | (VkImageUsageFlags)(d.zfmt ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) };
     s->native = image_create(i); s->native->mutable_fmt = !d.zfmt; s->native->general = vk.depth_general && d.fmt == VK_FORMAT_D32_SFLOAT_S8_UINT; // image_layout in vk.h
     if (old) { // grown: go through guest memory, which is exact and happens once
         surfaces_flush(old->ea, old->size());
@@ -148,6 +148,11 @@ static bool common(const Surface& a, const Surface& b, Surface::Rect& ra, Surfac
     u32 w = x < aw ? std::min(aw - x, bw) : 0, h = y < ah ? std::min(ah - y, bh) : 0; ra = { x, y, w, h }; rb = { 0, 0, w, h }; return true;
 }
 static bool whole_surface(const Surface& s, const Surface::Rect& r) { return !r.x && !r.y && r.w == s.w * s.ax && r.h == s.h * s.ay; }
+// For a draw that replaces all of s and reads what is there: the surface with two samples that holds it now, if it is that one and nothing else. nullptr: s has to take it over first
+Surface* surface_replaced(Surface* s) {
+    if (s->owned || s->samples() != 1 || s->zfmt || s->swizzled) return nullptr; Surface* o = nullptr; for (auto& q : all) if (q.get() != s && q->owned && q->overlaps(s->ea, s->size())) { if (o) return nullptr; o = q.get(); }
+    return o && o->valid && o->lost.empty() && o->ea == s->ea && o->pitch == s->pitch && o->bpp == s->bpp && !o->zfmt && !o->swizzled && o->ax == 2 && o->ay == 1 && o->w * 2 == s->w && o->h == s->h && o->own == s->own && o->native->samples == 2 && o->native->fmt == s->native->fmt && o->native->w * 2 == s->native->w && o->native->h == s->native->h ? o : nullptr;
+}
 static u64 stamps; u64 stat_takeovers;
 void surface_prepare(Surface* s, bool overwrite) {
     s->used = cur->id; if (s->pending) { if (trace) kz_log("trace: %08X is drawn to while its copy is under way", s->ea); batch_wait(s->pending); } // the guest gets what was drawn before, not what comes now
@@ -297,7 +302,7 @@ bool surface_textures(const TexDesc& d, Surface* const* bound, u32 nb, Image*& i
         }
         if (c->i->layout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL) { pass_end(); image_use(c->i, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, false); } c->i->last_batch = cur->id; image = c->i; return true;
     }
-    if (may & (s->zfmt ? 2 : 1) && exact && s->samples() == 2 && s->ax == 2 && (s->zfmt ? s->zfmt == 2 && !stencil && s->native->fmt == VK_FORMAT_D24_UNORM_S8_UINT : !is_bound)) {
+    if (may & (s->zfmt ? 2 : 1) && exact && s->samples() == 2 && s->ax == 2 && (s->zfmt ? s->zfmt == 2 && !stencil && vk.depth_direct : !is_bound)) {
         const VkImageLayout l = s->zfmt ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_STENCIL_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; if (s->native->layout != l) { pass_end(); image_use(s->native, l, false); }
         s->native->last_batch = cur->id; image = s->native; *direct = may; return true; }
     if (ms_n > 2 && s->samples() == 2 && !s->zfmt) if (const bool pick = d.fmt != 0x85; pick != s->pick) { s->pick = pick; s->texel_version = 0; }
@@ -356,7 +361,7 @@ void surfaces_to_files(const std::string& prefix) {
 }
 void image_to_bmp(Image* i, const char* path) {
     std::vector<u8> d = image_read(i, 4); FILE* f = fopen(path, "wb"); if (!f) { kz_log("gpu: cannot write %s", path); return; } u32 n = (u32)d.size(), h[13] = { 54 + n, 0, 54, 40, i->w, (u32)-(s32)i->h, 1 | 32 << 16, 0, n, 2835, 2835, 0, 0 };
-    for (u32 k = 3; k < n; k += 4) d[k] = 255;
+    static const bool alpha = getenv("KZ_SHOT_ALPHA") != nullptr; /* tests: alpha as it is */ if (!alpha) for (u32 k = 3; k < n; k += 4) d[k] = 255;
     fwrite("BM", 1, 2, f); fwrite(h, 4, 13, f); fwrite(d.data(), 1, n, f); fclose(f); kz_log("gpu: wrote %s (%ux%u)", path, i->w, i->h);
 }
 }

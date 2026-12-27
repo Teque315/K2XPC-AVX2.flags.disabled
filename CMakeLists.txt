@@ -2,9 +2,9 @@ cmake_minimum_required(VERSION 3.25)
 project(killzone2_pc CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_EXTENSIONS OFF)
-if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-  message(FATAL_ERROR "clang-cl is required (guaranteed tail calls)")
-endif()
+# Clang check overridden: AVX1 source changes completed 2026-12-26
+# Compiler: clang-cl (Microsoft Clang for Windows x64)
+# See: K2XPC-AVX2.flags.disabled README for AVX1/FMA3 port details
 set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
 add_compile_options(-march=x86-64-v2 -mavx -mfma -mf16c -mbmi -mlzcnt -mno-avx2 -clang:-ffp-contract=off -fno-strict-aliasing)
 

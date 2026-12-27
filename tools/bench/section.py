@@ -7,7 +7,9 @@ name,mission,section=sys.argv[1],int(sys.argv[2]),int(sys.argv[3]); r='build/run
 env=dict(os.environ,KZ_FAST_START='1',KZ_TEST_UNLOCK='1',KZ_GPU_CACHE='build/cache_svc',KZ_HEIGHT=os.environ.get('H','720'),KZ_FPS=os.environ.get('FPS','60'),KZ_NO_WINDOW='1',KZ_MUTE='1',KZ_FRAMES=r+'/frames.ft',KZ_KBM_LIVE=r+'/kbm.txt',KZ_KBM_LOG='1',KZ_LOG_TIME='1',KZ_SHOT=os.environ.get('SHOT','15'),KZ_SHOT_DIR=r+'/shots')
 for a in sys.argv[4:]: k,v=a.split('=',1); env[k]=v
 open(r+'/userdata/port_settings.txt','w').write(os.environ.get('SETTINGS','').replace(';','\n')+'\n') if os.environ.get('SETTINGS') else None # "weapon_fov 80;msaa 2"
-open(r+'/kbm.txt','w').close(); log=open(r+'/log.txt','wb'); p=subprocess.Popen([os.path.abspath(os.environ.get('EXE','build/svc/kz2.exe')),'../BCES00081/USRDIR/EBOOT.elf',r+'/userdata'],stdout=log,stderr=log,env=env); t0=time.time()
+open(r+'/userdata/controller.txt','w').write('custom 1\npreset 1\nlayout 0\n'+os.environ['CTL'].replace(';','\n').replace('=',' ')+'\n') if os.environ.get('CTL') else None # CUSTOM CONTROLS: "PrimaryFire=R2;crouch_toggle=1"
+open(r+'/pad.txt','w').close()
+open(r+'/kbm.txt','w').close(); log=open(r+'/log.txt','wb'); p=subprocess.Popen([os.path.abspath(os.environ.get('EXE','build/svc/kz2.exe')),'../BCES00081/USRDIR/EBOOT.elf',r+'/userdata'],stdout=log,stderr=log,env=env); t0=time.time(); open(r+'/pid.txt','w').write(str(p.pid))
 text=lambda:open(r+'/log.txt',errors='ignore').read()
 def put(s):
     for _ in range(100):
@@ -48,7 +50,9 @@ if not os.environ.get('CONTINUE'):
     tap('enter',2.5)
     for _ in range(section): tap('down',.35)
     if os.environ.get('MENU'): print(len(glob.glob(r+'/shots/*.bmp')),'shots so far')
-mark=len(text()); tap('enter',2.5); tap('enter',2)
+mark=len(text()); tap('enter',2.5)
+for _ in range(int(os.environ.get('DIFF','1'))-1): tap('down',.5) # DIFF: 1 trooper .. 3 elite
+tap('enter',2)
 me=lambda:re.findall(r'me (\S+ \S+ \S+) looking',text()[mark:]); t=time.time()
 while time.time()-t<90 and len(me())<2:
     alive(); time.sleep(.2)

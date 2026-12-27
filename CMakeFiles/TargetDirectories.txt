@@ -1,0 +1,14 @@
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/kz_ppu.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/kz_gpu.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/k2xpc_game_import.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/kz2.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/k2xpc_skip.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/k2xpc_game.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/spurs_tests.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/rsxreplay.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/post_tests.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/rsx_tests.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/services_tests.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/ALL_BUILD.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/CMakeFiles/ZERO_CHECK.dir
+C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/generated/spu/CMakeFiles/kz_spu.dir

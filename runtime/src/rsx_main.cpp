@@ -2,8 +2,10 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#ifdef _WIN32
 #include <dbghelp.h>
 #include <tlhelp32.h>
+#endif
 #include "rsx_backend.h"
 #include "gcm.h"
 #pragma comment(lib, "dbghelp.lib")
@@ -42,6 +44,13 @@ static void shadow_method(u32 m, u32 v) {
     if (m == 0x1E9C) vp_at = v * 4; else if (m >= 0xB80 && m < 0xC00) vp_code[vp_at++ & 2047] = v;
     else if (m == 0x1EFC) const_at = v * 4; else if (m >= 0x1F00 && m < 0x1F80) vp_const[const_at++ & 2047] = v;
 }
+static void shadow_methods(u32 m, const u32* w, u32 n, bool same) { // the same for a whole packet; most of them write vertex constants or a few registers next to each other
+    if (!same && m == 0x1EFC && n > 1) { shadow_method(m, __builtin_bswap32(*w++)); m += 4; n--; }
+    if (!same && m >= 0xB80 && m + n * 4 <= 0xC00 && vp_at + n <= 2048) { words_swapped(vp_code + vp_at, w, n); vp_at += n; return; }
+    if (!same && m >= 0x1F00 && m + n * 4 <= 0x1F80 && const_at + n <= 2048) { words_swapped(vp_const + const_at, w, n); const_at += n; return; }
+    if (!same && m + n * 4 <= 0x1E9C && (m >= 0xC00 || m + n * 4 <= 0xB80)) { words_swapped(shadow + (m >> 2), w, n); memset(shadow_set + (m >> 2), 1, n); return; }
+    for (u32 i = 0; i < n; i++) shadow_method(same ? m : m + i * 4, __builtin_bswap32(w[i]));
+}
 static void cap_start() {
     cap = fopen(cap_path, "wb"); if (!cap) kz_fatal(nullptr, "cannot write the capture %s", cap_path);
     fwrite("KZC1", 1, 4, cap); cap_pages.clear(); memset(cap_io, 0, sizeof cap_io); cap_map();
@@ -62,6 +71,7 @@ static void cap_stop() { if (cap) { fclose(cap); cap = nullptr; kz_log("gpu: cap
 
 // Says where the queue thread is when it stops making progress.
 static std::atomic<u64> beat{ 0 }; static std::atomic<u32> now_m{ 0 }, now_v{ 0 };
+#ifdef _WIN32
 static void gpu_stacks() { // host stacks of the threads named "gpu ..."; names need a build with debug information
     HANDLE p = GetCurrentProcess(), snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0); THREADENTRY32 e{ sizeof e }; SymSetOptions(SYMOPT_UNDNAME | SYMOPT_DEFERRED_LOADS); SymInitialize(p, nullptr, TRUE);
     for (BOOL ok = Thread32First(snap, &e); ok; ok = Thread32Next(snap, &e)) {
@@ -90,6 +100,9 @@ static void profile(double after) {
     }
     std::vector<std::pair<int, std::string>> v; for (auto& [k, n] : hits) v.push_back({ n, k }); std::sort(v.rbegin(), v.rend()); fprintf(stderr, "gpu queue profile, %d samples\n", total); for (size_t i = 0; i < v.size() && i < 45; i++) fprintf(stderr, "%5.1f%% %s\n", 100.0 * v[i].first / total, v[i].second.c_str()); fflush(stderr);
 }
+#else
+static void gpu_stacks() {} static void profile(double) { kz_log("KZ_GPU_PROFILE is for Windows; on Linux use perf"); }
+#endif
 static void watchdog() { for (u64 last = 0;;) { std::this_thread::sleep_for(std::chrono::seconds(10)); u64 b = beat; if (b == last && b) kz_log("gpu: the queue thread has been inside one command for 10 seconds (method %04X = %08X, flip %u)", now_m.load(), now_v.load(), flips_seen), gpu_stacks(); last = b; } }
 void rsx_init() {
     std::thread(watchdog).detach(); if (const char* e = getenv("KZ_GPU_PROFILE")) std::thread(profile, atof(e)).detach();
@@ -107,7 +120,7 @@ void rsx_method(u32 m, u32 v) {
 }
 void rsx_methods(u32 m, const u32* w, u32 n, bool same) {
     if (cap) { for (u32 i = 0; i < n; i++) rsx_method(same ? m : m + i * 4, __builtin_bswap32(w[i])); return; }
-    now_m.store(m, std::memory_order_relaxed); beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); if (cap_path && !replaying) for (u32 i = 0; i < n; i++) shadow_method(same ? m : m + i * 4, __builtin_bswap32(w[i]));
+    now_m.store(m, std::memory_order_relaxed); beat.store(beat.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); if (cap_path && !replaying) shadow_methods(m, w, n, same);
     be->methods(m, w, n, same);
 }
 bool rsx_aside_begin(const u32* mv, u32 n) {

@@ -73,7 +73,7 @@ u32 native_descriptor(PPUFunc* f) {
 static void call1(PPUContext& c, u32 fn, u64 a) { if (fn) { c.r[3] = a; guest_call(c, fn); } }
 static std::mutex intr_lock; static u32 pending_flips; static std::vector<u32> pending_user;
 static std::atomic<u64> vblank_skip{ 0 }; void gcm_skip_vblanks() { vblank_skip = vblanks.load(); } // the game stood still (movie_pause.cpp): the blanks meanwhile are not its
-static bool counts_two(int fps) { return fps == 30 || fps == 45; } // the engine's own count of two blanks a frame
+static std::atomic<bool> one_blank{ false }; static bool counts_two(int fps) { return (fps == 30 || fps == 45) && !one_blank; } // the engine's own count of two blanks a frame
 // CUTSCENE FRAME RATE ORIGINAL (cut_fps 30): cut scenes, and 2 s after one ends, run at the console's 30 frames a second whatever FRAME RATE says. The game was
 // only ever run so; faster, the Landing Bay scenes of The Cruiser freed something a character still held (docs/STATUS.md, 19 December 2026). The 2 s cover the
 // moment between two cut scenes in which the game plays for a few frames. UNLOCKED (1): cut scenes at FRAME RATE.
@@ -138,11 +138,20 @@ static void vblank_main() {
         int every = 0; if (sync) { const double q = hz / want; const int r = (int)std::lround(q); if (r >= 1 && std::fabs(q - r) < 0.006 * r) every = r; }
         if (every) { bool ok = true; for (int i = 0; i < every && ok; i++) ok = display_wait(); if (ok) { if (!following) kz_log("display: frames follow the monitor, one engine blank every %d refreshes", every); following = true; QueryPerformanceCounter(&t); next = (double)t.QuadPart; vblanks++; vblanks.notify_all(); SetEvent(vblank_event); continue; } }
         if (following) kz_log("display: frames keep to a timer at %.2f Hz", fps <= 0 ? want : want * 1000.0 / 1001.0); following = false;
-        next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want;
-        for (bool slept = false;;) { // a high resolution timer ends at most 0.5 ms late: it takes all but the last 0.6 ms, which are spun
+        const double was = next; next += fps <= 0 ? f.QuadPart / want : ntsc * 60.0 / want;
+#ifndef _WIN32
+        { bool one = false; double due = 0; const bool on = follow && !uncapped && display_next(was / f.QuadPart, want, fps == 30 || fps == 45 ? fps : want, due, one); if (on) next = due * f.QuadPart; one_blank = one; // Linux: the timer keeps to the screen's refreshes
+          static int told = -1; const int state = on ? (one ? 2 : 1) : 0; if (state != told && (state || told > 0)) kz_log("display: %s", on ? (one ? "frames follow the screen, one engine blank a frame" : "frames follow the screen") : "frames keep to a timer"); told = state; }
+#endif
+#ifdef _WIN32
+        constexpr double SPUN = 0.6; // a high resolution timer ends at most 0.5 ms late: it takes all but the last 0.6 ms, which are spun
+#else
+        constexpr double SPUN = 0.15; // Linux: a few hundredths of a millisecond late (sharp_timers in linux/src/winlite.cpp)
+#endif
+        for (bool slept = false;;) {
             QueryPerformanceCounter(&t); const double ms = (next - t.QuadPart) * 1000.0 / f.QuadPart; if (ms <= 0) break;
             if (uncapped) { if (timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)(ms * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); } else Sleep(1); break; } // a few hundred us late do not matter here
-            if (ms > 0.7 && !slept && timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((ms - 0.6) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); slept = true; } else YieldProcessor();
+            if (ms > SPUN + 0.1 && !slept && timer) { LARGE_INTEGER due; due.QuadPart = -(LONGLONG)((ms - SPUN) * 10000); if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, INFINITE); slept = true; } else YieldProcessor();
         }
         if (t.QuadPart - next > f.QuadPart) next = (double)t.QuadPart;  // resumed after a long stall
         vblanks++; vblanks.notify_all(); SetEvent(vblank_event);
@@ -194,7 +203,19 @@ static void immediate() { if (aside_held) return; if (u32 b = flip_now.load(std:
 static void idle_tick() { rsx_tick(RSX_IDLE); immediate(); }
 static void user_signal(u32 v) { timeline("user signal", v); { std::lock_guard g(intr_lock); pending_user.push_back(v); } SetEvent(vblank_event); }
 // The queue waits for SPU jobs several times per frame, and the frame waits for the queue: with processors to spare it stays awake for a few milliseconds.
+#ifndef _WIN32
+// On Linux a short sleep ends within some 5 us of its time (nap, runtime.cpp), so after 5 us this thread sleeps 60 us at a time (20 us were 9,400 calls a second and 0.7 ms more a frame; 120 us gain nothing further). Asking for its turn again and again instead (sched_yield) kept one of a Steam Deck's
+// eight logical processors busy for 4 ms of every frame, while the jobs it waits for needed one, and the system takes a third of that time for itself.
+void nap(u64 us); static constexpr u32 AWAKE = 256; static constexpr bool naps() { return true; }
+#else
+static constexpr u32 AWAKE = ~0u; static constexpr bool naps() { return false; }
+#endif
+static bool pause_work(u32 n) { return n % 64 == 0 || n >= 8000 || (n >= AWAKE && naps()); } // what the queue does beside waiting: at each look when it sleeps in between
+static bool pause_long(u32 n) { return n == 1000 || (n == AWAKE && naps()); }
 static void queue_pause(u32 n, u64& since) {
+#ifndef _WIN32
+    if (n >= AWAKE && naps()) return nap(60);
+#endif
     static const bool spare = cpu_count() >= 12; if (n < 4000) { _mm_pause(); if (n == 1) since = gcm_time_ns(); return; }
     if (spare && gcm_time_ns() - since < 6000000) { for (int i = 0; i < 32; i++) _mm_pause(); return; }
     if (n < 8000) SwitchToThread(); else sleep_us(400);
@@ -209,7 +230,7 @@ static void method(u32 m, u32 v) {
     case 0x0068: { // acquire: wait until the label holds v
         u32 ea = label_ea(sem_dma, sem_off); auto w = std::atomic_ref<u32>(*(u32*)P(ea));
         if (w.load() != bs(v)) timeline("wait label", ea, v);
-        u64 since = 0; for (u32 i = 0; w.load(std::memory_order_acquire) != bs(v); i++) { poll_aside(); if (i >= 4000 || (i >= 256 && i % 64 == 0)) idle_tick(); queue_pause(i, since); if (static u64 told; i > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: still waiting for label %08X to become %X (now %X)", ea, v, bs(w.load())); } }
+        u64 since = 0; for (u32 i = 0; w.load(std::memory_order_acquire) != bs(v); i++) { poll_aside(); if (i >= 4000 || (i >= 256 && pause_work(i))) idle_tick(); queue_pause(i, since); if (static u64 told; i > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: still waiting for label %08X to become %X (now %X)", ea, v, bs(w.load())); } }
         timeline("label held", ea, v); rsx_tick(RSX_ACQUIRED); return; }
     case 0x006C: timeline("release 6C", sem_off, v); release(label_ea(sem_dma, sem_off), v); return;
     case 0x1D6C: sem_off4097 = v; return;
@@ -264,7 +285,7 @@ static void play_aside() { // the job is done
 static void poll_aside() { if (aside.on && !aside.playing && !waits_here(aside.at)) play_aside(); }
 static void need_aside() { // the next frame has come to something that must not happen before
     if (!aside.on || aside.playing) return; timeline("wait for job", aside.at); u64 since = 0;
-    for (u32 n = 1; waits_here(aside.at); n++) { if (n == 1000) gcm_job_wait = true; if (n % 64 == 0 || n >= 8000) rsx_tick(RSX_IDLE); queue_pause(n, since); if (static u64 told; n > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: waiting 10 s for the post effects at IO %08X", aside.at); } }
+    for (u32 n = 1; waits_here(aside.at); n++) { if (pause_long(n)) gcm_job_wait = true; if (pause_work(n)) rsx_tick(RSX_IDLE); queue_pause(n, since); if (static u64 told; n > 8000 && since != told && gcm_time_ns() - since > 10000000000ull) { told = since; kz_log("gpu: waiting 10 s for the post effects at IO %08X", aside.at); } }
     gcm_job_wait = false; play_aside();
 }
 static void fifo_main() {
@@ -273,11 +294,11 @@ static void fifo_main() {
     auto rd = [](u32 io) { u32 e = gcm_io_to_ea(io); if (!e) kz_fatal(nullptr, "gpu: command fetch from unmapped IO offset %08X", io); return ld32(P(e)); };
     for (u32 idle = 0;;) {
         immediate(); poll_aside(); u32 put = bs(ctl(0).load(std::memory_order_acquire));
-        if (get == put) { if (!idle) timeline("idle", get); if (!aside.on) ctl(4).store(bs(get), std::memory_order_release); if (++idle % 64 == 0 || idle >= 8000) idle_tick(); queue_pause(idle, since); continue; }
+        if (get == put) { if (!idle) timeline("idle", get); if (!aside.on) ctl(4).store(bs(get), std::memory_order_release); if (pause_work(++idle)) idle_tick(); queue_pause(idle, since); continue; }
         if (idle) timeline("commands", get); idle = 0; if (put != last_put) { last_put = put; rsx_tick(RSX_NEW_COMMANDS); }
         u32 c = rd(get), n = c >> 18 & 0x7FF;
         if (c == (0x20000000 | get) || c == (get | 1)) { // a jump to itself: a job has not finished the commands that follow and will replace this word
-            if (!wait) timeline("wait for job", get); if (!aside.on && wait % 64 == 0 && !rsx::post_on_gpu && set_aside(get, ret, put)) { wait = 0; gcm_job_wait = false; continue; } if (wait == 1000) gcm_job_wait = true; if (++wait % 64 == 0 || wait >= 8000) idle_tick(); queue_pause(wait, since);
+            if (!wait) timeline("wait for job", get); if (!aside.on && (!wait || pause_work(wait)) && !rsx::post_on_gpu && set_aside(get, ret, put)) { wait = 0; gcm_job_wait = false; continue; } if (pause_long(wait)) gcm_job_wait = true; if (pause_work(++wait)) idle_tick(); queue_pause(wait, since);
             if (static u64 told; wait > 8000 && since != told && gcm_time_ns() - since > 10000000000ull && (told = since)) kz_log("gpu: waiting 10 s at IO %08X (%08X) for commands that a job should have written", get, gcm_io_to_ea(get)); continue; }
         if (wait) { timeline("job done", get); gcm_job_wait = false; wait = 0; rsx_tick(RSX_ACQUIRED); }
         if ((c & 0xE0000003) == 0x20000000) get = c & 0x1FFFFFFC;        // jump
