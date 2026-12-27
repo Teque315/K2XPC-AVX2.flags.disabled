@@ -347,9 +347,24 @@ static bool read_indices(const u8* g, u32 n, bool wide, u32 stop, u32* d, u32& l
 }
 // The same for the usual list, 16 bits each and drawn as it is: straight to where the graphics card reads them, sixteen at a time. That memory is only written.
 static bool swap_indices(const u8* g, u32 n, u16 stop, u16* d, u32& lo, u32& hi) {
-    __m256i mn = _mm256_set1_epi32(-1), mx = _mm256_setzero_si256(), hit = _mm256_setzero_si256(); const __m256i st = _mm256_set1_epi16((short)stop), sw = _mm256_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14, 1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); u32 i = 0;
-    for (; i + 16 <= n; i += 16) { __m256i v = _mm256_shuffle_epi8(_mm256_loadu_si256((const __m256i*)(g + i * 2)), sw); hit = _mm256_or_si256(hit, _mm256_cmpeq_epi16(v, st)); mn = _mm256_min_epu16(mn, v); mx = _mm256_max_epu16(mx, v); _mm256_storeu_si256((__m256i*)(d + i), v); }
-    alignas(32) u16 a[16], b[16]; _mm256_store_si256((__m256i*)a, mn); _mm256_store_si256((__m256i*)b, mx); bool found = !_mm256_testz_si256(hit, hit); u32 l = 0xFFFF, h = 0; for (int k = 0; k < 16; k++) { l = std::min<u32>(l, a[k]); h = std::max<u32>(h, b[k]); }
+    // SSE2/SSE4.1: swap 16-bit words in 8-index blocks. No AVX2 intrinsics.
+    const __m128i sw = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+    const __m128i st = _mm_set1_epi16((short)stop);
+    __m128i mn = _mm_set1_epi16((short)0xFFFF), mx = _mm_setzero_si128(), hit = _mm_setzero_si128();
+    u32 i = 0;
+    for (; i + 8 <= n; i += 8) {
+        __m128i v = _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(g + i * 2)), sw);
+        hit = _mm_or_si128(hit, _mm_cmpeq_epi16(v, st));
+        mn = _mm_min_epu16(mn, v);
+        mx = _mm_max_epu16(mx, v);
+        _mm_storeu_si128((__m128i*)(d + i), v);
+    }
+    alignas(16) u16 a[8], b[8];
+    _mm_store_si128((__m128i*)a, mn);
+    _mm_store_si128((__m128i*)b, mx);
+    bool found = !_mm_testz_si128(hit, hit);
+    u32 l = 0xFFFF, h = 0;
+    for (int k = 0; k < 8; k++) { l = std::min<u32>(l, a[k]); h = std::max<u32>(h, b[k]); }
     for (; i < n; i++) { u16 v; memcpy(&v, g + i * 2, 2); v = __builtin_bswap16(v); d[i] = v; found |= v == stop; l = std::min<u32>(l, v); h = std::max<u32>(h, v); }
     lo = l; hi = h; return found;
 }

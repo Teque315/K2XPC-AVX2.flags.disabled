@@ -1,0 +1,177 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\ac3.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\aspect.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\audio.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\audio_out.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\cheats.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\codecs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\debug129.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\dialogs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\display_sync.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\ds4.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\engine_assert.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\fiber.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\font.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\fs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\game_build.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\game_fixes.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\game_link.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\gcm.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\h264.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\imports.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\input.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\iso.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\jump.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\kbm.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\launcher.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\movie_pause.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\offline.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\pad_map.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\port_menu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\port_settings.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\port_text.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\post.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\ppu_native.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\profile.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\ps3pad.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\replace.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\rsx_main.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\rsx_null.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\runtime.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\sampler.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\save_store.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\savedata.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\skirmish.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\spu.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\spu_native.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\spurs.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\spurs_sync.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\steam_hid.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\system.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\sysutil.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\trophy.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\src\updater.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\res\k2xpc.rc">
+      <Filter>Source Files</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{E5B5618D-B5B2-3B1B-A146-56017436DFA2}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

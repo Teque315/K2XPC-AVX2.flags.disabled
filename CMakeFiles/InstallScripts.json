@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/cmake_install.cmake",
+		"C:/Users/pablo/Documents/K2XPC-AVX2.flags.disabled/generated/spu/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

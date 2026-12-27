@@ -126,7 +126,7 @@ __declspec(noinline) inline void spu_transfer(SpuContext& c, uint32_t cmd) {
     uint8_t* l = c.ls + (p.lsa & kSpuLsMask), * g = c.mem + p.eal; const bool put = kind == 0x20; uint8_t* d = put ? g : l; const uint8_t* s = put ? l : g;
     if (n > 1024) __builtin_memcpy(d, s, n);
     else {
-        uint32_t i = 0; for (; i + 64 <= n; i += 64) { __m256i a = _mm256_loadu_si256((const __m256i*)(s + i)), b = _mm256_loadu_si256((const __m256i*)(s + i + 32)); _mm256_storeu_si256((__m256i*)(d + i), a); _mm256_storeu_si256((__m256i*)(d + i + 32), b); }
+        uint32_t i = 0; for (; i + 64 <= n; i += 64) { __m128i a = _mm_loadu_si128((const __m128i*)(s + i)), b = _mm_loadu_si128((const __m128i*)(s + i + 16)); _mm_storeu_si128((__m128i*)(d + i), a); _mm_storeu_si128((__m128i*)(d + i + 16), b); }
         for (; i < n; i += 16) _mm_storeu_si128((__m128i*)(d + i), _mm_loadu_si128((const __m128i*)(s + i)));
     }
     if (put) { // see lines_written in the runtime

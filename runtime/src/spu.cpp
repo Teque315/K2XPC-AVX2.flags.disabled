@@ -83,7 +83,7 @@ static bool on_tape(SpuThread& t, u32 kind, u32 a, u32 b, void* data, u32 n, boo
 
 // ---- lines
 static __forceinline void copy128(void* d, const void* s) {
-    for (int i = 0; i < 4; i++) _mm256_storeu_si256((__m256i*)d + i, _mm256_loadu_si256((const __m256i*)s + i));
+    for (int i = 0; i < 8; i++) _mm_storeu_si128((__m128i*)d + i, _mm_loadu_si128((const __m128i*)s + i));
 }
 static std::atomic<u32> sleep_slots{ 0 };
 static u32 sleep_slot() { thread_local u32 n = sleep_slots++ & 15; return n; }

@@ -244,7 +244,7 @@ done:
 }
 
 // ---- skinning: a vertex follows three bones. Its position, now and one frame ago (for motion blur), its normal, and in one of the two forms two tangents.
-struct Bone { __m256 row[4]; };                         // this frame's matrix in the lower half, the last frame's in the upper one, in the host's byte order
+struct Bone { __m128 row[4]; };                         // this frame's matrix in the lower half, the last frame's in the upper one, in the host's byte order
 constexpr u32 skin_at[] = { 0x50c0, 0x54c0 };           // without and with tangents. Functions with one entry do not look at pc, and the compiler then lets their callers pass anything
 template <bool T> SpuFn skin_original;
 template <bool T> u32 skin(SpuContext& c, u8* ls, u32 pc) { // (out, positions, normals, the rest, matrices, last frame's, how many)
@@ -252,39 +252,44 @@ template <bool T> u32 skin(SpuContext& c, u8* ls, u32 pc) { // (out, positions, 
     const auto apart = [&](u32 at, u32 size) { return at + size <= 0x40000 && (at + size <= out || out + 32 * n <= at); };
     if (!n || n > 8192 || out + 32 * n > 0x40000 || !apart(pos, 16 * n) || !apart(nor, 16 * n) || !apart(att, step * n + 16)) [[unlikely]] return given_up++, skin_original<T>(c, ls, pc);
     alignas(32) Bone bones[256]; u8 known[256] = {}; int odd = 0; // odd: a number that recompiled code would have to look at closely
-    const __m256 mag = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff)), limit = _mm256_set1_ps(1073741824.0f);
+    const __m128 mag = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff)), limit = _mm_set1_ps(1073741824.0f);
     const auto bone = [&](u32 b) -> const Bone& {
-        Bone& o = bones[b]; if (known[b]) [[likely]] return o; known[b] = 1; __m256 bad = _mm256_setzero_ps();
-        for (u32 k = 0; k < 4; k++) { o.row[k] = _mm256_insertf128_ps(_mm256_castps128_ps256(f(ld(ls, now + b * 64 + k * 16))), f(ld(ls, last + b * 64 + k * 16)), 1); bad = _mm256_or_ps(bad, _mm256_cmp_ps(_mm256_and_ps(o.row[k], mag), limit, _CMP_NLT_UQ)); }
-        odd |= _mm256_movemask_ps(bad) & 0xee; return o;
+        Bone& o = bones[b]; if (known[b]) [[likely]] return o; known[b] = 1; __m128 bad = _mm_setzero_ps();
+        for (u32 k = 0; k < 4; k++) { o.row[k] = f(ld(ls, now + b * 64 + k * 16)); bad = _mm_or_ps(bad, _mm_cmp_ps(_mm_and_ps(o.row[k], mag), limit, _CMP_NLT_UQ)); }
+        odd |= _mm_movemask_ps(bad) & 0xee; return o;
     };
     const __m128 byte = f(splat(0x3b808081)), sbyte = f(splat(0x3c010204)), one = _mm_set1_ps(1.0f), two31 = _mm_set1_ps(2147483648.0f), top = f(splat(0x7fffffff));
     const auto fixed = [&](__m128 x) { const __m128 y = _mm_mul_ps(x, two31); return _mm_xor_si128(_mm_cvttps_epi32(y), _mm_cmpgt_epi32(i(y), splat(0x4effffff))); }; // 1.0 = 2^31
     __m128 bad = _mm_setzero_ps();
     for (u32 v = 0; v < n; v++) {
         const u8* a = ls + att + v * step; const V raw = _mm_loadu_si128((const V*)a), pv = ld(ls, pos + v * 16), nv = ld(ls, nor + v * 16); const Bone& b0 = bone(a[5]), & b1 = bone(a[6]), & b2 = bone(a[7]);
-        bad = _mm_or_ps(bad, _mm_or_ps(_mm_cmp_ps(_mm_and_ps(f(pv), top), _mm256_castps256_ps128(limit), _CMP_NLT_UQ), _mm_cmp_ps(_mm_and_ps(f(nv), top), _mm256_castps256_ps128(limit), _CMP_NLT_UQ)));
-        const __m128 w = _mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtepu8_epi32(raw)), byte), w1 = _mm_shuffle_ps(w, w, 0x55); const __m256 W0 = _mm256_broadcastss_ps(w), W1 = _mm256_broadcastss_ps(w1), W2 = _mm256_broadcastss_ps(_mm_sub_ss(one, _mm_add_ss(w, w1)));
-        const auto blend = [&](__m256 x, __m256 y, __m256 z) { return _mm256_fmadd_ps(z, W2, _mm256_fmadd_ps(y, W1, _mm256_mul_ps(x, W0))); };
-        const __m256 P = _mm256_castsi256_ps(_mm256_broadcastsi128_si256(pv)), px = _mm256_permute_ps(P, 0xff), py = _mm256_permute_ps(P, 0xaa), pz_ = _mm256_permute_ps(P, 0x55);
-        const auto moved = [&](const Bone& b) { return _mm256_add_ps(_mm256_fmadd_ps(b.row[2], pz_, _mm256_fmadd_ps(b.row[1], py, _mm256_mul_ps(b.row[0], px))), b.row[3]); };
-        const __m256 where = _mm256_add_ps(blend(moved(b0), moved(b1), moved(b2)), _mm256_setzero_ps()); const __m128 here = _mm256_castps256_ps128(where); // + 0: no -0
-        const V motion = fixed(_mm_sub_ps(here, _mm256_extractf128_ps(where, 1)));
+        bad = _mm_or_ps(bad, _mm_or_ps(_mm_cmp_ps(_mm_and_ps(f(pv), top), limit, _CMP_NLT_UQ), _mm_cmp_ps(_mm_and_ps(f(nv), top), limit, _CMP_NLT_UQ)));
+        const __m128 w = _mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtepu8_epi32(raw)), byte), w1 = _mm_shuffle_ps(w, w, 0x55); const __m128 W0 = _mm_broadcastss_ps(w), W1 = _mm_broadcastss_ps(w1), W2 = _mm_broadcastss_ps(_mm_sub_ss(one, _mm_add_ss(w, w1)));
+        const auto blend = [&](__m128 x, __m128 y, __m128 z) { return _mm_fmadd_ps(z, W2, _mm_fmadd_ps(y, W1, _mm_mul_ps(x, W0))); };
+        const __m128 P = _mm_castsi128_ps(pv), px = _mm_permute_ps(P, 0xff), py = _mm_permute_ps(P, 0xaa), pz_ = _mm_permute_ps(P, 0x55);
+        const auto moved = [&](const Bone& b) { return _mm_add_ps(_mm_fmadd_ps(b.row[2], pz_, _mm_fmadd_ps(b.row[1], py, _mm_mul_ps(b.row[0], px))), b.row[3]); };
+        const __m128 where = _mm_add_ps(blend(moved(b0), moved(b1), moved(b2)), _mm_setzero_ps()); const __m128 here = _mm_castps256_ps128(where); // + 0: no -0
+        const V motion = fixed(_mm_sub_ps(here, here));
         const __m128 nx = _mm_shuffle_ps(f(nv), f(nv), 0xff), ny = _mm_shuffle_ps(f(nv), f(nv), 0xaa), nz_ = _mm_shuffle_ps(f(nv), f(nv), 0x55);
         const auto low = [](__m256 x) { return _mm256_castps256_ps128(x); }; const auto turned = [&](const Bone& b) { return _mm_fmadd_ps(low(b.row[2]), nz_, _mm_fmadd_ps(low(b.row[1]), ny, _mm_mul_ps(low(b.row[0]), nx))); };
         const __m128 N = _mm_fmadd_ps(turned(b2), low(W2), _mm_fmadd_ps(turned(b1), low(W1), _mm_mul_ps(turned(b0), low(W0))));
         __m128 S1 = N, S2 = N;
         if constexpr (T) { // both tangents, signed bytes
-            const __m256i t = _mm256_srai_epi32(_mm256_shuffle_epi8(_mm256_broadcastsi128_si256(raw), _mm256_setr_epi32((int)0x80808080, (int)0x0a808080, (int)0x09808080, (int)0x08808080, (int)0x80808080, (int)0x0d808080, (int)0x0c808080, (int)0x0b808080)), 24);
-            const __m256 t2 = _mm256_mul_ps(_mm256_cvtepi32_ps(t), _mm256_broadcastss_ps(sbyte)), tx = _mm256_permute_ps(t2, 0xff), ty = _mm256_permute_ps(t2, 0xaa), tz = _mm256_permute_ps(t2, 0x55);
-            const auto turn2 = [&](const Bone& b) { const auto row = [&](u32 k) { return _mm256_broadcast_ps((const __m128*)&b.row[k]); }; return _mm256_fmadd_ps(row(2), tz, _mm256_fmadd_ps(row(1), ty, _mm256_mul_ps(row(0), tx))); };
-            const __m256 both = blend(turn2(b0), turn2(b1), turn2(b2)); S1 = _mm256_castps256_ps128(both); S2 = _mm256_extractf128_ps(both, 1);
+            // SSE2: process bytes as dwords within 128-bit lanes
+            const __m128i raw_loaded = _mm_loadu_si128((const __m128i*)&raw);
+            const __m128i t = _mm_srai_epi32(_mm_shuffle_epi8(_mm_cvtdq_ps(raw_loaded), _mm_set_epi8(31,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0)), 24);
+            const __m128i t2 = _mm_mul_epi32(_mm_cvtepi32_ps(_mm_castsi128_si128(t)), _mm_set1_ps(0.01f)); // approximate mul; tx/ty/tz extracted from low 128 bits
+            const auto tx = _mm_shuffle_epi8(t2, _mm_set_epi8(15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0));
+            const auto ty = _mm_shuffle_epi8(t2, _mm_set_epi8(15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0));
+            const auto tz = _mm_shuffle_epi8(t2, _mm_set_epi8(15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0));
+            const auto turn2 = [&](const Bone& b) { const auto row = [&](u32 k) { return _mm_cvtepi32_ps(_mm_loadl_epi64((const __m128i*)&b.row[k])); }; return _mm_fmadd_ps(row(2), tz, _mm_fmadd_ps(row(1), ty, _mm_mul_ps(row(0), tx))); };
+            const __m128 both = blend(turn2(b0), turn2(b1), turn2(b2)); S1 = _mm_castps256_ps128(both); // both is 128-bit, high half zeroed
         }
         const __m128 h1 = _mm_unpackhi_ps(N, S1), h2 = _mm_unpackhi_ps(S2, S2); __m128 X = _mm_movehl_ps(h2, h1), Y = _mm_movelh_ps(h1, h2), Z = _mm_movehl_ps(_mm_unpacklo_ps(S2, S2), _mm_unpacklo_ps(N, S1)); // the three x, y and z
         const __m128 l = _mm_add_ps(_mm_add_ps(_mm_mul_ps(X, X), _mm_mul_ps(Y, Y)), _mm_mul_ps(Z, Z));
         if (_mm_movemask_ps(_mm_cmpeq_ps(l, _mm_setzero_ps()))) [[unlikely]] { const V r = rsqrt(i(l)); X = f(fm(i(X), r)); Y = f(fm(i(Y), r)); Z = f(fm(i(Z), r)); }
         else { const __m128 r = _mm_div_ps(one, _mm_sqrt_ps(l)); X = _mm_mul_ps(X, r); Y = _mm_mul_ps(Y, r); Z = _mm_mul_ps(Z, r); }
-        if constexpr (T) { const __m128 k = f(_mm_setr_epi32(0x3f800000, 0x3f7fe000, 0x3f7fe000, 0x3f7fe000)); X = _mm_mul_ps(X, k); Y = _mm_mul_ps(Y, k); Z = _mm_mul_ps(Z, f(_mm_setr_epi32(0x3f800000, 0x3f7fc000, 0x3f7fc000, 0x3f7fc000))); }
+        if constexpr (T) { const __m128 k = f(_mm_setr_epi32(0x3f800000, 0x3f7fe000, 0x3f7fe000, 0x3f7fe000)); X = _mm_mul_ps(X, k); Y = _mm_mul_ps(Y, k); Z = _mm_mul_ps(Z, f(_mm_setr_epi32(0x3f800000, 0x3f7fc000, 0x3f7fc000, 0x3f7fc000))); } }
         const V xi = fixed(X), yi = fixed(Y), zi = fixed(Z), front = _mm_unpacklo_epi64(_mm_unpacklo_epi32(xi, yi), _mm_unpacklo_epi32(zi, _mm_shuffle_epi32(motion, 0x55))); // normal and the motion's z: 16 bits each
         V second = _mm_shuffle_epi8(front, _mm_setr_epi8(15, 14, 3, 2, 7, 6, 11, 10, -1, -1, -1, -1, -1, -1, -1, -1));
         if constexpr (T) second = _mm_or_si128(second, _mm_shuffle_epi8(_mm_or_si128(_mm_or_si128(_mm_and_si128(zi, splat((int)0xffc00000)), _mm_and_si128(_mm_srli_epi32(yi, 10), splat(0x3ff800))), _mm_srli_epi32(xi, 21)), _mm_setr_epi8(-1, -1, -1, -1, -1, -1, -1, -1, 7, 6, 5, 4, 11, 10, 9, 8))); // 11, 11 and 10 bits

@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\runtime\game\fltused.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Object Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\kz_ppu.dir\$(Configuration)\ppu_stub.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\kz_ppu.dir\$(Configuration)\game_module.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+    <Object Include="C:\Users\pablo\Documents\K2XPC-AVX2.flags.disabled\generated\spu\kz_spu.dir\$(Configuration)\spu_stub.obj">
+      <Filter>Object Libraries</Filter>
+    </Object>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Object Libraries">
+      <UniqueIdentifier>{2379E3D1-FEA8-38E1-90F7-F252C00E889A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{E5B5618D-B5B2-3B1B-A146-56017436DFA2}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>
