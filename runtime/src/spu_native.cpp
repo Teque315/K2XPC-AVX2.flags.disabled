@@ -15,7 +15,7 @@
 using namespace kz; using namespace kz::spu;
 namespace {
 constexpr u32 LS = 0x3ffff;
-__forceinline u32 bs(u32 v) { return __builtin_bswap32(v); }
+__forceinline u32 bsw(u32 v) { return __builtin_bswap32(v); }
 __forceinline V splat(int v) { return _mm_set1_epi32(v); }
 __forceinline u32 lw(const u8* ls, u32 a) { u32 v; memcpy(&v, ls + (a & (LS & ~3u)), 4); return __builtin_bswap32(v); }
 __forceinline void sw(u8* ls, u32 a, u32 v) { v = __builtin_bswap32(v); memcpy(ls + (a & (LS & ~3u)), &v, 4); }
@@ -244,7 +244,7 @@ done:
 }
 
 // ---- skinning: a vertex follows three bones. Its position, now and one frame ago (for motion blur), its normal, and in one of the two forms two tangents.
-struct Bone { __m128 row[4]; };                         // this frame's matrix in the lower half, the last frame's in the upper one, in the host's byte order
+struct Bone { __m128 row[4]; __m128 prev[4]; };         // this frame's matrix and the last frame's, in the host's byte order
 constexpr u32 skin_at[] = { 0x50c0, 0x54c0 };           // without and with tangents. Functions with one entry do not look at pc, and the compiler then lets their callers pass anything
 template <bool T> SpuFn skin_original;
 template <bool T> u32 skin(SpuContext& c, u8* ls, u32 pc) { // (out, positions, normals, the rest, matrices, last frame's, how many)
@@ -254,9 +254,12 @@ template <bool T> u32 skin(SpuContext& c, u8* ls, u32 pc) { // (out, positions, 
     alignas(32) Bone bones[256]; u8 known[256] = {}; int odd = 0; // odd: a number that recompiled code would have to look at closely
     const __m128 mag = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff)), limit = _mm_set1_ps(1073741824.0f);
     const auto bone = [&](u32 b) -> const Bone& {
-        Bone& o = bones[b]; if (known[b]) [[likely]] return o; known[b] = 1; __m128 bad = _mm_setzero_ps();
-        for (u32 k = 0; k < 4; k++) { o.row[k] = f(ld(ls, now + b * 64 + k * 16)); bad = _mm_or_ps(bad, _mm_cmp_ps(_mm_and_ps(o.row[k], mag), limit, _CMP_NLT_UQ)); }
-        odd |= _mm_movemask_ps(bad) & 0xee; return o;
+        Bone& o = bones[b]; if (known[b]) [[likely]] return o; known[b] = 1; __m128 bn = _mm_setzero_ps(), bp = _mm_setzero_ps();
+        for (u32 k = 0; k < 4; k++) {
+            o.row[k] = f(ld(ls, now + b * 64 + k * 16)); o.prev[k] = f(ld(ls, last + b * 64 + k * 16));
+            bn = _mm_or_ps(bn, _mm_cmp_ps(_mm_and_ps(o.row[k], mag), limit, _CMP_NLT_UQ)); bp = _mm_or_ps(bp, _mm_cmp_ps(_mm_and_ps(o.prev[k], mag), limit, _CMP_NLT_UQ));
+        }
+        odd |= (_mm_movemask_ps(bn) & 0xe) | ((_mm_movemask_ps(bp) & 0xe) << 4); return o; // both frames, skipping the first lane as the 256-bit code did
     };
     const __m128 byte = f(splat(0x3b808081)), sbyte = f(splat(0x3c010204)), one = _mm_set1_ps(1.0f), two31 = _mm_set1_ps(2147483648.0f), top = f(splat(0x7fffffff));
     const auto fixed = [&](__m128 x) { const __m128 y = _mm_mul_ps(x, two31); return _mm_xor_si128(_mm_cvttps_epi32(y), _mm_cmpgt_epi32(i(y), splat(0x4effffff))); }; // 1.0 = 2^31
@@ -264,32 +267,33 @@ template <bool T> u32 skin(SpuContext& c, u8* ls, u32 pc) { // (out, positions, 
     for (u32 v = 0; v < n; v++) {
         const u8* a = ls + att + v * step; const V raw = _mm_loadu_si128((const V*)a), pv = ld(ls, pos + v * 16), nv = ld(ls, nor + v * 16); const Bone& b0 = bone(a[5]), & b1 = bone(a[6]), & b2 = bone(a[7]);
         bad = _mm_or_ps(bad, _mm_or_ps(_mm_cmp_ps(_mm_and_ps(f(pv), top), limit, _CMP_NLT_UQ), _mm_cmp_ps(_mm_and_ps(f(nv), top), limit, _CMP_NLT_UQ)));
-        const __m128 w = _mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtepu8_epi32(raw)), byte), w1 = _mm_shuffle_ps(w, w, 0x55); const __m128 W0 = _mm_broadcastss_ps(w), W1 = _mm_broadcastss_ps(w1), W2 = _mm_broadcastss_ps(_mm_sub_ss(one, _mm_add_ss(w, w1)));
-        const auto blend = [&](__m128 x, __m128 y, __m128 z) { return _mm_fmadd_ps(z, W2, _mm_fmadd_ps(y, W1, _mm_mul_ps(x, W0))); };
+        const __m128 w = _mm_mul_ps(_mm_cvtepi32_ps(_mm_cvtepu8_epi32(raw)), byte), w1 = _mm_shuffle_ps(w, w, 0x55); const __m128 W0 = _mm_shuffle_ps(w, w, 0), W1 = _mm_shuffle_ps(w1, w1, 0), W2 = _mm_shuffle_ps(_mm_sub_ss(one, _mm_add_ss(w, w1)), _mm_sub_ss(one, _mm_add_ss(w, w1)), 0);
+        const auto blend = [&](const __m128& x, const __m128& y, const __m128& z) { return _mm_fmadd_ps(z, W2, _mm_fmadd_ps(y, W1, _mm_mul_ps(x, W0))); };
         const __m128 P = _mm_castsi128_ps(pv), px = _mm_permute_ps(P, 0xff), py = _mm_permute_ps(P, 0xaa), pz_ = _mm_permute_ps(P, 0x55);
-        const auto moved = [&](const Bone& b) { return _mm_add_ps(_mm_fmadd_ps(b.row[2], pz_, _mm_fmadd_ps(b.row[1], py, _mm_mul_ps(b.row[0], px))), b.row[3]); };
-        const __m128 where = _mm_add_ps(blend(moved(b0), moved(b1), moved(b2)), _mm_setzero_ps()); const __m128 here = _mm_castps256_ps128(where); // + 0: no -0
-        const V motion = fixed(_mm_sub_ps(here, here));
+        const auto moved = [&](const Bone& b, const __m128* r) { return _mm_add_ps(_mm_fmadd_ps(r[2], pz_, _mm_fmadd_ps(r[1], py, _mm_mul_ps(r[0], px))), r[3]); };
+        const __m128 here = _mm_add_ps(blend(moved(b0, b0.row), moved(b1, b1.row), moved(b2, b2.row)), _mm_setzero_ps()); // + 0: no -0
+        const __m128 ago = _mm_add_ps(blend(moved(b0, b0.prev), moved(b1, b1.prev), moved(b2, b2.prev)), _mm_setzero_ps());
+        const V motion = fixed(_mm_sub_ps(here, ago)); // where the vertex was one frame ago: for motion blur
         const __m128 nx = _mm_shuffle_ps(f(nv), f(nv), 0xff), ny = _mm_shuffle_ps(f(nv), f(nv), 0xaa), nz_ = _mm_shuffle_ps(f(nv), f(nv), 0x55);
-        const auto low = [](__m256 x) { return _mm256_castps256_ps128(x); }; const auto turned = [&](const Bone& b) { return _mm_fmadd_ps(low(b.row[2]), nz_, _mm_fmadd_ps(low(b.row[1]), ny, _mm_mul_ps(low(b.row[0]), nx))); };
-        const __m128 N = _mm_fmadd_ps(turned(b2), low(W2), _mm_fmadd_ps(turned(b1), low(W1), _mm_mul_ps(turned(b0), low(W0))));
+        const auto turned = [&](const Bone& b) { return _mm_fmadd_ps(b.row[2], nz_, _mm_fmadd_ps(b.row[1], ny, _mm_mul_ps(b.row[0], nx))); };
+        const __m128 N = _mm_fmadd_ps(turned(b2), W2, _mm_fmadd_ps(turned(b1), W1, _mm_mul_ps(turned(b0), W0)));
         __m128 S1 = N, S2 = N;
-        if constexpr (T) { // both tangents, signed bytes
-            // SSE2: process bytes as dwords within 128-bit lanes
-            const __m128i raw_loaded = _mm_loadu_si128((const __m128i*)&raw);
-            const __m128i t = _mm_srai_epi32(_mm_shuffle_epi8(_mm_cvtdq_ps(raw_loaded), _mm_set_epi8(31,30,29,28,27,26,25,24,23,22,21,20,19,18,17,16,15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0)), 24);
-            const __m128i t2 = _mm_mul_epi32(_mm_cvtepi32_ps(_mm_castsi128_si128(t)), _mm_set1_ps(0.01f)); // approximate mul; tx/ty/tz extracted from low 128 bits
-            const auto tx = _mm_shuffle_epi8(t2, _mm_set_epi8(15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0));
-            const auto ty = _mm_shuffle_epi8(t2, _mm_set_epi8(15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0));
-            const auto tz = _mm_shuffle_epi8(t2, _mm_set_epi8(15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0));
-            const auto turn2 = [&](const Bone& b) { const auto row = [&](u32 k) { return _mm_cvtepi32_ps(_mm_loadl_epi64((const __m128i*)&b.row[k])); }; return _mm_fmadd_ps(row(2), tz, _mm_fmadd_ps(row(1), ty, _mm_mul_ps(row(0), tx))); };
-            const __m128 both = blend(turn2(b0), turn2(b1), turn2(b2)); S1 = _mm_castps256_ps128(both); // both is 128-bit, high half zeroed
+        if constexpr (T) { // both tangents, signed bytes 8..10 and 11..13, scaled to [-1, 1]
+            const auto sign = [&](u32 k) { return (int)(int8_t)a[k]; };
+            const auto tangent = [&](u32 k) { return _mm_mul_ps(_mm_cvtepi32_ps(_mm_setr_epi32(sign(k), sign(k + 1), sign(k + 2), 0)), sbyte); };
+            const __m128 q1 = tangent(8), q2 = tangent(11);
+            const auto turn2 = [&](const Bone& b, const __m128& tx, const __m128& ty, const __m128& tz) { return _mm_fmadd_ps(b.row[2], tz, _mm_fmadd_ps(b.row[1], ty, _mm_mul_ps(b.row[0], tx))); };
+            const auto project = [&](const __m128& q) {
+                const __m128 tx = _mm_shuffle_ps(q, q, 0x00), ty = _mm_shuffle_ps(q, q, 0x55), tz = _mm_shuffle_ps(q, q, 0xaa);
+                return blend(turn2(b0, tx, ty, tz), turn2(b1, tx, ty, tz), turn2(b2, tx, ty, tz));
+            };
+            S1 = project(q1); S2 = project(q2); // the first tangent and the second one
         }
         const __m128 h1 = _mm_unpackhi_ps(N, S1), h2 = _mm_unpackhi_ps(S2, S2); __m128 X = _mm_movehl_ps(h2, h1), Y = _mm_movelh_ps(h1, h2), Z = _mm_movehl_ps(_mm_unpacklo_ps(S2, S2), _mm_unpacklo_ps(N, S1)); // the three x, y and z
         const __m128 l = _mm_add_ps(_mm_add_ps(_mm_mul_ps(X, X), _mm_mul_ps(Y, Y)), _mm_mul_ps(Z, Z));
         if (_mm_movemask_ps(_mm_cmpeq_ps(l, _mm_setzero_ps()))) [[unlikely]] { const V r = rsqrt(i(l)); X = f(fm(i(X), r)); Y = f(fm(i(Y), r)); Z = f(fm(i(Z), r)); }
         else { const __m128 r = _mm_div_ps(one, _mm_sqrt_ps(l)); X = _mm_mul_ps(X, r); Y = _mm_mul_ps(Y, r); Z = _mm_mul_ps(Z, r); }
-        if constexpr (T) { const __m128 k = f(_mm_setr_epi32(0x3f800000, 0x3f7fe000, 0x3f7fe000, 0x3f7fe000)); X = _mm_mul_ps(X, k); Y = _mm_mul_ps(Y, k); Z = _mm_mul_ps(Z, f(_mm_setr_epi32(0x3f800000, 0x3f7fc000, 0x3f7fc000, 0x3f7fc000))); } }
+        if constexpr (T) { const __m128 k = f(_mm_setr_epi32(0x3f800000, 0x3f7fe000, 0x3f7fe000, 0x3f7fe000)); X = _mm_mul_ps(X, k); Y = _mm_mul_ps(Y, k); Z = _mm_mul_ps(Z, f(_mm_setr_epi32(0x3f800000, 0x3f7fc000, 0x3f7fc000, 0x3f7fc000))); }
         const V xi = fixed(X), yi = fixed(Y), zi = fixed(Z), front = _mm_unpacklo_epi64(_mm_unpacklo_epi32(xi, yi), _mm_unpacklo_epi32(zi, _mm_shuffle_epi32(motion, 0x55))); // normal and the motion's z: 16 bits each
         V second = _mm_shuffle_epi8(front, _mm_setr_epi8(15, 14, 3, 2, 7, 6, 11, 10, -1, -1, -1, -1, -1, -1, -1, -1));
         if constexpr (T) second = _mm_or_si128(second, _mm_shuffle_epi8(_mm_or_si128(_mm_or_si128(_mm_and_si128(zi, splat((int)0xffc00000)), _mm_and_si128(_mm_srli_epi32(yi, 10), splat(0x3ff800))), _mm_srli_epi32(xi, 21)), _mm_setr_epi8(-1, -1, -1, -1, -1, -1, -1, -1, 7, 6, 5, 4, 11, 10, 9, 8))); // 11, 11 and 10 bits
@@ -347,40 +351,42 @@ u32 resample(SpuContext& c, u8* ls, u32 pc) {
     const float end = _mm_cvtss_f32(_mm_fmadd_ss(_mm_set_ss(step), _mm_set_ss((float)n), _mm_set_ss(from))); const u32 in = first & LS, used = (u32)end * 4 + 64;
     if (in + used > 0x40000 || to + n * 4 > 0x40000 || (in < to + n * 4 && to < in + used) || (state < to + n * 4 && to < state + 16) || memcmp(ls + 0x11570, WINDOWS, 64)) return given_up++, resample_original(c, ls, pc);
     const __m128 steps = _mm_set1_ps(4.0f * step), k = _mm_set_ps(3, 2, 1, 0); __m128 at = _mm_fmadd_ps(k, _mm_set1_ps(step), _mm_set1_ps(from));
-    const __m256i order = _mm256_broadcastsi128_si256(_mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3)); __m256 most = _mm256_setzero_ps(); const u8* s = ls + in; u8* d = ls + to; const __m256 sign = _mm256_set1_ps(-0.0f);
-    for (u32 i = 0; i < n; i += 8, d += 32) {
-        const __m128 next = _mm_add_ps(at, steps); const __m256 both = _mm256_set_m128(next, at); at = _mm_add_ps(next, steps);
-        alignas(32) u32 a[8], w[8]; _mm256_store_si256((__m256i*)a, _mm256_cvttps_epi32(both)); _mm256_store_si256((__m256i*)w, _mm256_and_si256(_mm256_cvttps_epi32(_mm256_mul_ps(both, _mm256_set1_ps(4096))), _mm256_set1_epi32(0xff0)));
-        const auto tap = [&](u32 j) { const auto two = [&](const u8* x, const u8* y) { return _mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_inserti128_si256(_mm256_castsi128_si256(_mm_loadu_si128((const V*)x)), _mm_loadu_si128((const V*)y), 1), order)); }; return _mm256_mul_ps(two(weights + w[j], weights + w[j + 4]), two(s + a[j] * 4, s + a[j + 4] * 4)); };
-        const __m256 m0 = tap(0), m1 = tap(1), m2 = tap(2), m3 = tap(3), l0 = _mm256_unpacklo_ps(m0, m1), l1 = _mm256_unpacklo_ps(m2, m3), h0 = _mm256_unpackhi_ps(m0, m1), h1 = _mm256_unpackhi_ps(m2, m3);
-        const auto low = [](__m256 x, __m256 y) { return _mm256_shuffle_ps(x, y, 0x44); }; const auto high = [](__m256 x, __m256 y) { return _mm256_shuffle_ps(x, y, 0xee); };
-        const __m256 r = _mm256_add_ps(_mm256_add_ps(_mm256_add_ps(high(l0, l1), high(h0, h1)), _mm256_add_ps(low(l0, l1), low(h0, h1))), _mm256_setzero_ps()); most = _mm256_max_ps(_mm256_andnot_ps(sign, r), most); // a number that is none is left out by max, so it comes first below
-        most = _mm256_or_ps(most, _mm256_cmp_ps(r, r, _CMP_UNORD_Q)); _mm256_store_si256((__m256i*)d, _mm256_shuffle_epi8(_mm256_castps_si256(r), order));
+    const V order = _mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3); __m128 most = _mm_setzero_ps(); const u8* s = ls + in; u8* d = ls + to; const __m128 sign = _mm_set1_ps(-0.0f);
+    for (u32 i = 0; i < n; i += 4, d += 16) {
+        const __m128 pos = at; at = _mm_add_ps(at, steps);
+        alignas(16) u32 a[4], w[4]; _mm_store_si128((V*)a, _mm_cvttps_epi32(pos)); _mm_store_si128((V*)w, _mm_and_si128(_mm_cvttps_epi32(_mm_mul_ps(pos, _mm_set1_ps(4096))), _mm_set1_epi32(0xff0)));
+        const auto tap = [&](u32 j) { const auto two = [&](const u8* x) { return _mm_shuffle_epi8(_mm_loadu_si128((const V*)x), order); }; return _mm_mul_ps(two(weights + w[j]), two(s + a[j] * 4)); };
+        const __m128 m0 = tap(0), m1 = tap(1), m2 = tap(2), m3 = tap(3);
+        // (t1 + t3) + (t0 + t2), then + 0: the same additions, in the same order, as the 256-bit code had
+        const auto sum = [](__m128 m) { const __m128 u = _mm_shuffle_ps(m, m, 0xdd), v = _mm_shuffle_ps(m, m, 0x88); return _mm_add_ps(_mm_add_ps(u, _mm_shuffle_ps(u, u, 0xb1)), _mm_add_ps(v, _mm_shuffle_ps(v, v, 0xb1))); };
+        const __m128 s0 = sum(m0), s1 = sum(m1), s2 = sum(m2), s3 = sum(m3);
+        const __m128 r = _mm_add_ps(_mm_movelh_ps(_mm_unpacklo_ps(s0, s1), _mm_unpacklo_ps(s2, s3)), _mm_setzero_ps()); most = _mm_max_ps(_mm_andnot_ps(sign, r), most); // a number that is none is left out by max, so it comes first below
+        most = _mm_or_ps(most, _mm_cmp_ps(r, r, _CMP_UNORD_Q)); _mm_store_si128((V*)d, _mm_shuffle_epi8(_mm_castps_si128(r), order));
     }
-    if (_mm256_movemask_ps(_mm256_cmp_ps(most, _mm256_set1_ps(1099511627776.0f), _CMP_NLT_UQ))) [[unlikely]] return given_up++, resample_original(c, ls, pc); // beyond what the host's numbers hold as the console's do: from the start, nothing it reads has changed
+    if (_mm_movemask_ps(_mm_cmp_ps(most, _mm_set1_ps(1099511627776.0f), _CMP_NLT_UQ))) [[unlikely]] return given_up++, resample_original(c, ls, pc); // beyond what the host's numbers hold as the console's do: from the start, nothing it reads has changed
     sw(ls, state + 4, std::bit_cast<u32>(_mm_cvtss_f32(_mm_add_ss(_mm_sub_ss(_mm_set_ss(end), _mm_set_ss((float)(u32)end)), _mm_setzero_ps())))); return w0(c.r[0]) & 0x3fffc;
 }
 
 // ---- light probes, second half (wws05, 4c98): what comes out of the first is nine colours; each of the 8x8 texels is their sum, weighed by nine numbers of its own.
 constexpr u32 TEXELS = 0x4c98, COLOURS = 0x44b0; SpuFn texels_original, colours_fn;
-struct Weights { u8 raw[3312]; bool usual = false; alignas(32) __m256 of[32][9]; }; // the table, two texels side by side
+struct Weights { u8 raw[3312]; bool usual = false; alignas(16) __m128 of[64][9]; }; // the table, one entry per texel
 const Weights& weights_of(const u8* table) {
     static thread_local Weights* t = new (_mm_malloc(sizeof(Weights), 64)) Weights(); if (t->usual && !memcmp(t->raw, table, sizeof t->raw)) [[likely]] return *t;
-    memcpy(t->raw, table, sizeof t->raw); bool good = true; for (u32 i = 0; i < 64; i++) for (u32 j = 0; j < 9; j++) { const float w = big(t->raw + i * 52 + j * 4); good &= w > -65536 && w < 65536; for (u32 k = 0; k < 4; k++) ((float*)&t->of[i / 2][j])[(i & 1) * 4 + k] = w; } t->usual = good; return *t;
+    memcpy(t->raw, table, sizeof t->raw); bool good = true; for (u32 i = 0; i < 64; i++) for (u32 j = 0; j < 9; j++) { const float w = big(t->raw + i * 52 + j * 4); good &= w > -65536 && w < 65536; for (u32 k = 0; k < 4; k++) ((float*)&t->of[i][j])[k] = w; } t->usual = good; return *t;
 }
 u32 texels(SpuContext& c, u8* ls, u32 pc) {
     if (pc != TEXELS) return texels_original(c, ls, pc);
     const u32 sp = w0(c.r[1]); st(ls, sp - 16, c.r[80]); c.r[80] = c.r[3]; st(ls, sp - 32, c.r[81]); c.r[81] = c.r[5]; st(ls, sp + 16, c.r[0]); st(ls, sp - 208, c.r[1]); c.r[1] = ai(c.r[1], -208); c.r[5] = ai(c.r[1], 32); c.r[0] = pref(TEXELS + 0x28);
     if (const u32 n = spu_call_flow(c, ls, colours_fn, COLOURS, TEXELS + 0x28); n != TEXELS + 0x28) [[unlikely]] return n;
     const u32 me = w0(c.r[80]), table = lw(ls, me + 16) + 16, floats = lw(ls, me + 28), out = w0(c.r[81]); bool fine = !(table & 3) && (table & LS) + 3312 <= 0x40000 && !(floats & 15) && (floats & LS) + 1024 <= 0x40000 && !(out & 15) && (out & LS) + 256 <= 0x40000;
-    const __m256i order = _mm256_broadcastsi128_si256(_mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3)); __m256 C[9]; for (u32 j = 0; j < 9; j++) { C[j] = _mm256_castsi256_ps(_mm256_shuffle_epi8(_mm256_broadcastsi128_si256(_mm_load_si128((const V*)(ls + ((sp - 208 + 32 + j * 16) & (LS & ~15u))))), order)); fine &= usual(i(_mm256_castps256_ps128(C[j]))); }
+    const V order = _mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3); __m128 C[9]; for (u32 j = 0; j < 9; j++) { C[j] = _mm_shuffle_epi8(_mm_load_si128((const V*)(ls + ((sp - 208 + 32 + j * 16) & (LS & ~15u)))), order); fine &= usual(i(C[j])); }
     const Weights* w = fine ? &weights_of(ls + (table & LS)) : nullptr; if (!fine || !w->usual) [[unlikely]] return given_up++, texels_original(c, ls, TEXELS + 0x28); // it goes on behind the call
-    const __m256 full = _mm256_set1_ps(256), top = _mm256_set1_ps(255); u8* f = ls + (floats & LS), * d = ls + (out & LS);
-    for (u32 p = 0; p < 32; p += 4, f += 128, d += 32) {
-        const auto& W = w->of; __m256 a[4]; for (u32 q = 0; q < 4; q++) a[q] = _mm256_mul_ps(C[1], W[p + q][1]); for (u32 q = 0; q < 4; q++) a[q] = _mm256_fmadd_ps(C[0], W[p + q][0], a[q]);
-        for (u32 j = 2; j < 9; j++) for (u32 q = 0; q < 4; q++) a[q] = _mm256_fmadd_ps(C[j], W[p + q][j], a[q]);
-        __m256i b[4]; for (u32 q = 0; q < 4; q++) { a[q] = _mm256_add_ps(a[q], _mm256_setzero_ps()); _mm256_storeu_si256((__m256i*)(f + q * 32), _mm256_shuffle_epi8(_mm256_castps_si256(a[q]), order)); b[q] = _mm256_cvttps_epi32(_mm256_max_ps(_mm256_min_ps(_mm256_mul_ps(a[q], full), top), _mm256_setzero_ps())); }
-        const __m256i x = _mm256_packus_epi16(_mm256_packs_epi32(b[0], b[1]), _mm256_packs_epi32(b[2], b[3])); _mm256_storeu_si256((__m256i*)d, _mm256_permutevar8x32_epi32(x, _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7)));
+    const __m128 full = _mm_set1_ps(256), top = _mm_set1_ps(255); u8* f = ls + (floats & LS), * d = ls + (out & LS);
+    for (u32 p = 0; p < 64; p += 4, f += 64, d += 16) {
+        const auto& W = w->of; __m128 a[4]; for (u32 q = 0; q < 4; q++) a[q] = _mm_mul_ps(C[1], W[p + q][1]); for (u32 q = 0; q < 4; q++) a[q] = _mm_fmadd_ps(C[0], W[p + q][0], a[q]);
+        for (u32 j = 2; j < 9; j++) for (u32 q = 0; q < 4; q++) a[q] = _mm_fmadd_ps(C[j], W[p + q][j], a[q]);
+        __m128i b[4]; for (u32 q = 0; q < 4; q++) { a[q] = _mm_add_ps(a[q], _mm_setzero_ps()); _mm_storeu_si128((V*)(f + q * 16), _mm_shuffle_epi8(_mm_castps_si128(a[q]), order)); b[q] = _mm_cvttps_epi32(_mm_max_ps(_mm_min_ps(_mm_mul_ps(a[q], full), top), _mm_setzero_ps())); }
+        _mm_storeu_si128((V*)d, _mm_packus_epi16(_mm_packs_epi32(b[0], b[1]), _mm_packs_epi32(b[2], b[3]))); // four texels in order, four bytes each
     }
     c.r[0] = ld(ls, sp + 16); c.r[1] = ai(c.r[1], 208); c.r[80] = ld(ls, sp - 16); c.r[81] = ld(ls, sp - 32); return w0(c.r[0]) & 0x3fffc;
 }

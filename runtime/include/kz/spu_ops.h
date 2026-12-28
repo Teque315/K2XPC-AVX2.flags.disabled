@@ -140,8 +140,8 @@ SPUOP V xorbi(V a, int32_t n) { return _mm_xor_si128(a, s8(n)); }
 SPUOP V orx(V a) {
     V t = _mm_or_si128(a, _mm_shuffle_epi32(a, _MM_SHUFFLE(1, 0, 3, 2)));
     t = _mm_or_si128(t, _mm_shuffle_epi32(t, _MM_SHUFFLE(2, 3, 0, 1)));
-    // SSE2: keep lane 3 only.
-    return _mm_shuffle_epi32(t, _MM_SHUFFLE(3, 3, 3, 3));
+    // SSE2: the OR across lands in word 0 (lane 3), the other words are zero as with _mm_blend_epi32(0, t, 0b1000).
+    return _mm_and_si128(t, _mm_set_epi32(-1, 0, 0, 0));
 }
 SPUOP V selb(V a, V b, V c) { return _mm_or_si128(_mm_and_si128(c, b), _mm_andnot_si128(c, a)); }
 
