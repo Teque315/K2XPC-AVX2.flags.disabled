@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <unordered_map>
 
+u64 pace_flip_shows(); // pacing.cpp
 namespace rsx {
 FrameStats frame_stats;
 static u32 reg[0x800]; static inline u32& R(u32 m) { return reg[m >> 2]; } static float F(u32 m) { return std::bit_cast<float>(reg[m >> 2]); }
@@ -700,6 +701,7 @@ static void trigger(u32 m, u32 v) {
     kz_fatal(nullptr, "gpu: method %04X = %08X has no handler", m, v);
 }
 void backend_set_register(u32 m, u32 v) { if (m >= 0xE000) return; if (m >= 0x2000) { if (!transfer_method(m, v, false)) kz_fatal(nullptr, "gpu: unknown method %04X = %08X", m, v); return; } u32 i = m >> 2; reg[i] = v; written[i] = true; if (m == VP_START) vp_dirty = true; if (kind[i] == EXPECT) expect_check(i); }
+void backend_state(void (*put)(u32, u32), u32* code, u32& code_at, u32* constants, u32& constants_at) { for (u32 k = 0; k < 0x800; k++) if (kind[k] != UNKNOWN) put(k * 4, reg[k]); memcpy(code, vp_mem, sizeof vp_mem); code_at = vp_at; memcpy(constants, consts, sizeof consts); constants_at = const_at; }
 void backend_method(u32 m, u32 v) {
     if (m < 0x2000) [[likely]] {
         u32 i = m >> 2; switch (kind[i]) {
@@ -809,12 +811,13 @@ void backend_flip(u32 offset, u32 pitch, u32 w, u32 h) {
     else { TexDesc d; d.ea = ea; d.pitch = pitch; d.w = (u16)w; d.h = (u16)h; d.fmt = 0x85; d.linear = 1; i = texture_get(d); }
     if (!kz_shot_now.empty()) { image_to_bmp(i, kz_shot_now.c_str()); if (kz_shot_more) { const std::string b = kz_shot_now.substr(0, kz_shot_now.rfind('.')); surfaces_to_files(b); textures_check(b + "_textures.bin"); } kz_shot_now.clear(); }
     if (shot_live) image_to_bmp(i, (shot_dir + "/live_" + std::to_string(shot_live.exchange(0)) + ".bmp").c_str());
+    if (static const char* const stop = getenv("KZ_SHOT_STOP"); stop && shot_every && flip_count % 30 == 0 && std::filesystem::exists(stop)) shot_every = 0; // tests: until that file is there
     if (shot_every && flip_count % shot_every == 0) { char n[32]; snprintf(n, sizeof n, "/%06llu.bmp", flip_count); image_to_bmp(i, (shot_dir + n).c_str()); }
     { // tests: KZ_SHOT_FROM / KZ_SHOT_TO (seconds since the first frame): every frame in that window
         static const double from = getenv("KZ_SHOT_FROM") ? atof(getenv("KZ_SHOT_FROM")) : -1, to = getenv("KZ_SHOT_TO") ? atof(getenv("KZ_SHOT_TO")) : -1; static const u64 t0 = gcm_time_ns();
         if (from >= 0) if (const double t = (gcm_time_ns() - t0) / 1e9; t >= from && t <= to) { char n[40]; snprintf(n, sizeof n, "/w%06llu.bmp", flip_count); image_to_bmp(i, (shot_dir + n).c_str()); }
     }
-    image_use(i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false); cur->present.src = i; cur->present.rect = { { 0, 0 }, { std::min(drawn ? res_x.up(w) : w, i->w), std::min(drawn ? res_y.up(h) : h, i->h) } }; shown_image = i; shown_rect = cur->present.rect; flip_hidden(); saturation_present(cur->present); counter_present(cur->present); trophies_present(cur->present); if (conv_log() && flip_count % 600 == 0) conv_report(600);
+    image_use(i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, false); cur->present.src = i; cur->present.world = pace_flip_shows(); cur->present.rect = { { 0, 0 }, { std::min(drawn ? res_x.up(w) : w, i->w), std::min(drawn ? res_y.up(h) : h, i->h) } }; shown_image = i; shown_rect = cur->present.rect; flip_hidden(); saturation_present(cur->present); counter_present(cur->present); trophies_present(cur->present); if (conv_log() && flip_count % 600 == 0) conv_report(600);
     static u64 earlier[2]; u64 id = cur->id; batch_submit(); if (earlier[0] > batch_finished()) batch_wait(earlier[0]); earlier[0] = earlier[1]; earlier[1] = id; // at most two frames ahead of the display
     textures_trim(); total_draws += frame_stats.draws; u64 now = gcm_time_ns(); static u64 since, frames; frames++;
     if (now - since > 1000000000ull) { char t[160]; snprintf(t, sizeof t, "Killzone 2 - %.1f fps, %u draws, %u passes, %u batches%s", since ? frames * 1e9 / (now - since) : 0.0, frame_stats.draws, frame_stats.passes, frame_stats.batches, pipeline_pending() ? ", compiling" : ""); set_window_title(t); since = now; frames = 0; }
@@ -846,6 +849,7 @@ struct Options { u32 n, resolve, scale, off, shadow = 0; bool operator==(const O
 static Options wanted_options() {
     static const auto env = [](const char* n) { const char* e = getenv(n); return e ? atoi(e) : -1; }; static const int em = env("KZ_MSAA"), ep = env("KZ_POST_HEIGHT"), ef = env("KZ_FX_OFF"), es = env("KZ_SHADOWS"); const PortSettings p = follow_settings ? port_settings() : PortSettings{};
     const u32 m = em >= 0 ? em : p.msaa, ph = ep >= 0 ? ep : p.post_height, height = res_y.up(720); Options o{ 2, m == 0 ? 0u : m == 1 ? 2u : 1u, 1, ef >= 0 ? (u32)ef : p.fx_off }; o.shadow = (es >= 0 ? es : p.shadows) / 1024;
+    if (const int reach = follow_settings ? shadow_percent() : 100; !o.shadow && reach > 100) if (const float w = std::ceil(std::max(1.f, res_factor()) * reach / 100 - .01f); res_factor() < 4) o.shadow = std::min(4u, (u32)w); // AUTO with SHADOW DISTANCE: as fine on the ground as at 100 %, as far as 4096 goes
     const VkPhysicalDeviceLimits& l = vk.props.limits; const u32 can = l.framebufferColorSampleCounts & l.framebufferDepthSampleCounts & l.framebufferStencilSampleCounts & l.sampledImageColorSampleCounts & l.sampledImageDepthSampleCounts & l.sampledImageStencilSampleCounts;
     for (u32 n = m; n > 2; n /= 2) if (can & n && vk.feat.sampleRateShading) { o.n = n; break; }
     o.n = m == 1 ? 1 : depth_safe(o.n);
@@ -866,5 +870,6 @@ static void start() {
     std::error_code ec; const char* own = getenv("KZ_GPU_CACHE"); std::string cd = own ? own : "userdata/gpu"; std::filesystem::create_directories(cd, ec); if (!ec) o.cache_dir = cd; backend_start(o);
 }
 }
-const RsxBackend rsx_vulkan = { rsx::start, rsx::backend_method, rsx::backend_methods, rsx::backend_sync, rsx::backend_flip, rsx::backend_tick, rsx::backend_report, rsx::watch_discard, rsx::release, rsx::backend_aside_begin, rsx::backend_aside_play };
+const RsxBackend rsx_vulkan = { rsx::start, rsx::backend_method, rsx::backend_methods, rsx::backend_sync, rsx::backend_flip, rsx::backend_tick, rsx::backend_report, rsx::watch_discard, rsx::release, rsx::backend_aside_begin, rsx::backend_aside_play, rsx::backend_state };
 void rsx_report_wait(u32 ea) { rsx::report_wait(ea); }
+bool rsx_report_due(u32 ea) { return rsx::report_pending[ea >> 4 & 4095].load(std::memory_order_acquire) != 0; }

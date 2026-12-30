@@ -5,6 +5,8 @@
 #include <windows.h>
 #include "pipeline.h"
 #include "watch.h"
+#include "memory.h"
+#include "../port_settings.h"
 #include "../runtime.h"
 #include "../cpus.h"
 #include "../rsx_backend.h"
@@ -43,11 +45,42 @@ static u64 structure_hash(const u8* code, const FpInfo& i, bool wide, std::vecto
     zeroed.assign(code, code + i.size); for (u16 q : i.consts) memset(&zeroed[q * 16], 0, 16);
     return hash_bytes(zeroed.data(), zeroed.size()) ^ (u64)wide << 63;
 }
+// STEADY SHADOWS. The sun's shadows come from up to four maps, each for a farther stretch of the ground (shadow_range.cpp). The engine's blur is as many texels wide in each, so on the ground it is wider in every farther one,
+// and it is not even around the middle: at the border between two of them an edge is not only softer but stands up to a hand's breadth elsewhere, and jumps as the player walks (issue 160). Here the farther maps get the blur of the nearest,
+// as far as they are fine enough for it: the samples never stand closer than as many texels as on the console, so SHADOW QUALITY decides how much is left of the jump, and with the console's 1024 nothing changes.
+// SHADOW DISTANCE above 100 % makes every map cover that much more ground (shadow_range.cpp); the blur is made narrower by as much, by the same rule, so that shadows close by look as they did.
+// The programs that draw the sun with a shadow, all of the game's: how long each is, and at which quads stand its matrix from the eye to the map and the offsets of its samples, each from the one before.
+struct SunProgram { u16 size, m[4], taps[12]; };
+static const SunProgram sun_programs[] = {
+    { 1600, { 36, 34, 38, 45 }, { 49, 70 } },
+    { 1936, { 44, 42, 46, 48 }, { 61, 67 } },
+    { 1744, { 34, 32, 36, 51 }, { 53, 61, 69, 77 } },
+    { 2064, { 27, 23, 29, 31 }, { 33, 41, 87, 92 } },
+    { 1920, { 30, 27, 32, 35 }, { 50, 70, 87, 60, 73, 77 } },
+    { 2336, { 32, 29, 35, 39 }, { 47, 63, 68, 75, 79, 104 } },
+    { 2000, { 19, 17, 21, 23 }, { 60, 63, 67, 93, 25, 28, 37, 46 } },
+    { 2320, { 28, 22, 32, 34 }, { 38, 45, 49, 52, 75, 78, 105, 109 } },
+    { 2192, { 25, 20, 27, 30 }, { 34, 37, 41, 45, 49, 63, 66, 70, 74, 78 } },
+    { 2640, { 31, 29, 33, 35 }, { 37, 40, 44, 48, 52, 80, 86, 90, 94, 98 } },
+    { 2304, { 25, 23, 27, 29 }, { 69, 72, 76, 80, 103, 111, 31, 34, 41, 45, 49, 53 } },
+    { 2608, { 27, 25, 29, 31 }, { 74, 77, 84, 88, 92, 96, 33, 38, 42, 46, 50, 57 } },
+};
+static const SunProgram* sun_program(const FpInfo& i, const std::vector<u16>& buffered) {
+    for (auto& s : sun_programs) if (i.size == s.size) { auto has = [&](u16 q) { return !q || std::binary_search(buffered.begin(), buffered.end(), q); }; if (std::all_of(s.m, s.m + 4, has) && std::all_of(s.taps, s.taps + 12, has)) return &s; } return nullptr;
+}
+static void sun_blur(const FProg& p, u8* consts, bool steady, float wider) {
+    auto quad = [&](u16 q) { return (float*)(consts + 16 * (std::lower_bound(p.buffered.begin(), p.buffered.end(), q) - p.buffered.begin())); }; const SunProgram& s = *p.sun;
+    const float a = quad(s.m[0])[0], b = quad(s.m[1])[0], c = quad(s.m[2])[0], per = std::sqrt(a * a + b * b + c * c), *t = quad(s.taps[0]), soft = std::hypot(t[0], t[1]) / per; if (!(soft > 0 && soft < 1e3f)) return; // of the map's width a metre has; metres on the ground
+    // The nearest map is drawn last, so what it has is known from the picture before
+    extern u64 stat_flips; static u64 flip; static float least = 1e9f, nearest = 1e9f; if (flip != stat_flips) { flip = stat_flips; nearest = least; least = 1e9f; } least = std::min(least, soft);
+    const float fine = shadow_scale ? (float)shadow_scale : std::max(1.f, res_factor()); if (fine <= 1) return;
+    const float by = std::max((steady ? std::min(nearest / soft, 1.f) : 1.f) / wider, 1 / fine); if (by >= 1) return; for (u16 q : s.taps) if (q) { float* o = quad(q); for (int i = 0; i < 3; i++) o[i] *= by; }
+}
 static FProg* fprog_add(const u8* code, FpInfo info, std::vector<u16> buffered, bool wide, bool known, u64 structure) {
     std::vector<u8> c(code, code + info.size); for (u16 q : buffered) memset(&c[q * 16], 0, 16);
     u64 h = hash_bytes(c.data(), c.size()) ^ (u64)wide << 63;
     for (auto [a, b] = fmap.equal_range(structure); a != b; ++a) if (a->second->hash == h && a->second->buffered == buffered) return a->second;
-    std::lock_guard g(prog_mutex); fprogs.push_back({ (u32)fprogs.size(), h, std::move(c), std::move(info), std::move(buffered), wide, known });
+    const SunProgram* sun = sun_program(info, buffered); std::lock_guard g(prog_mutex); fprogs.push_back({ (u32)fprogs.size(), h, std::move(c), std::move(info), std::move(buffered), wide, known, sun });
     return fmap.emplace(structure, &fprogs.back())->second;
 }
 static bool same_program(const FProg& p, const u8* code) { // equal outside the buffered quads
@@ -71,12 +104,18 @@ void programs_load(const char* path) {
     kz_log("gpu: %u known fragment programs, %zu after removing patched constants", kept, fprogs.size());
 }
 const char* where_now();
-// What is known of an address that programs are drawn from: the one there (program_at), and a copy of what it held when it was last used (fprog_get). Entries are never taken away, so a small table of
-// pointers in front of the map finds most of them at once.
-struct Place { FProg* p = nullptr; u32 tick = 0, gen = 0; struct { FProg* p = nullptr; u32 block = 0, tick = ~0u; std::vector<u8> consts; } kept; };
+// What is known of the programs at each address: which one was there at the last look (program_at), and what it held at its last use (fprog_get). The engine writes its copies to new addresses all the
+// time and never comes back to most of them. Two maps that kept them all doubled together after a minute: one draw of 17 ms at 131,073 addresses, twice that at the next. Here an address has eight
+// places it can be in (with four, once in a while all of them were still young), and takes the one that was used longest ago. Nothing is lost by that: a copy is of use for three blocks (some 250 addresses), the rest is only looked up anew.
+struct Place { FProg* p = nullptr; u32 tick = 0, gen = 0; struct { FProg* p = nullptr; u32 block = 0, tick = ~0u; std::vector<u8> consts; } kept; u64 key = 0; u32 used = 0; };
+static constexpr u32 WAYS = 8;
+static const u32 PLACES = [] { const char* e = getenv("KZ_PROGRAM_TABLE"); const u32 n = e ? (u32)atoi(e) : 0; return n >= WAYS ? n / WAYS * WAYS : 8192u; }(); // (tests: 8, so that places change hands all the time)
+u32 program_blocks; u64 stat_programs_kept, stat_programs_lost;          // counts the labels that give a block back (below); how often a kept copy was needed, and how often there was none
 static Place& place_at(u32 ea, bool wide) {
-    static std::unordered_map<u64, Place> all; struct Front { u64 key = ~0ull; Place* p = nullptr; }; static Front front[8192]; const u64 key = (u64)wide << 32 | ea; Front& f = front[(ea >> 7 ^ ea >> 20 ^ (u32)wide << 12) & 8191];
-    if (f.key != key) { f.p = &all[key]; f.key = key; } return *f.p;
+    static std::vector<Place> table(PLACES); static u32 now; now++; const u64 key = 1ull << 63 | (u64)wide << 32 | ea; Place* set = &table[(u32)((key * 0x9E3779B97F4A7C15ull) >> 32) % (PLACES / WAYS) * WAYS]; Place* old = set;
+    for (u32 i = 0; i < WAYS; i++) { Place& e = set[i]; if (e.key == key) { e.used = now; return e; } if (old->key && (!e.key || now - e.used > now - old->used)) old = &e; }
+    if (old->key && old->kept.p && program_blocks - old->kept.block <= 2) { static u64 crowded; if (const u64 n = ++crowded; !(n & n - 1)) kz_log("gpu: a program's place was taken while its copy could still be needed (%llu times so far)", n); }
+    old->key = key; old->used = now; old->p = nullptr; old->tick = old->gen = 0; old->kept.p = nullptr; old->kept.tick = ~0u; return *old;
 }
 static FProg* program_at(Place& l, u32 ea, u32 control) {
     // Between two looks at the same address the microcode is the same as long as the engine has sent no new commands (guest_tick) and the queue itself has written nothing there.
@@ -104,7 +143,6 @@ static FProg* program_at(Place& l, u32 ea, u32 control) {
 // draws before them are finished. Here the queue can stand at that place waiting for the job, while another job already fills the old block; the first draw of the new one then found
 // something else in place of its program (Corinth River, the building in front of the mounted gun; docs/STATUS.md 21 December 2026). So a copy is kept of what each address held when it was
 // last used, and a draw that finds no program there gets it.
-u32 program_blocks; u64 stat_programs_kept, stat_programs_lost;          // counts those labels; how often a kept copy was needed, and how often there was none
 FProg* fprog_get(u32 ea, u32 control, const u8** code) {
     static std::vector<u8> image; Place& at = place_at(ea, control & 0x40); FProg* p = program_at(at, ea, control); if (code) *code = g_mem + ea; auto& k = at.kept;
     static const bool test = getenv("KZ_TEST_KEPT") != nullptr; if (test && p && k.p == p && k.tick == guest_tick) p = nullptr; // tests: as if the memory were lost after the first draw
@@ -119,6 +157,7 @@ FProg* fprog_get(u32 ea, u32 control, const u8** code) {
 void fprog_constants(const FProg& p, const u8* code, u8* out) {
     const __m128i order = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14); // big-endian halves, low half first
     for (u16 q : p.buffered) { _mm_storeu_si128((__m128i*)out, _mm_shuffle_epi8(_mm_loadu_si128((const __m128i*)(code + q * 16)), order)); out += 16; }
+    if (p.sun) if (const int reach = shadow_percent(); shadow_steady() || reach > 100) sun_blur(p, out - p.buffered.size() * 16, shadow_steady(), std::max(reach, 100) / 100.f);
 }
 
 // ---- pipelines
@@ -327,13 +366,15 @@ VkSampler sampler_get(const SamplerKey& k) {
 }
 VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     if (!mask) return VK_NULL_HANDLE;
-    static constexpr u32 PER_POOL = 4096; struct Entry { VkDescriptorSet set; u64 used; };
-    static std::unordered_map<u64, Entry> sets; static std::vector<VkDescriptorSet> spare;
+    // Sets that no draw has used for a while are given out again. To look through all of them for those took 1 ms, about once a second while the view turns. So each new set looks at the oldest few, in the
+    // order they were made; one still in use goes to the end.
+    static const u32 KEPT = [] { const char* e = getenv("KZ_SETS_KEPT"); const int n = e ? atoi(e) : 0; return n > 0 ? (u32)n : 4096u; }(); static constexpr u32 PER_POOL = 512; struct Entry { VkDescriptorSet set; u64 used; }; // (tests: 64)
+    static std::unordered_map<u64, Entry> sets; static std::vector<VkDescriptorSet> spare; static std::deque<u64> made; // made: the sets' keys, oldest first
     u64 raw[49]; u32 n = 0; raw[n++] = mask; for (u32 m = mask; m; m &= m - 1) { u32 i = __builtin_ctz(m); raw[n++] = t[i].uid | (u64)t[i].layout << 32; raw[n++] = (u64)t[i].view; raw[n++] = (u64)t[i].sampler; }
     u64 k = hash_bytes(raw, n * 8); struct Front { u64 k = 0; Entry* e = nullptr; }; static Front front[4096]; Front& fr = front[k >> 52]; if (fr.e && fr.k == k) { fr.e->used = cur->id; return fr.e->set; }
     auto it = sets.find(k); fr.k = k; if (it != sets.end()) { fr.e = &it->second; it->second.used = cur->id; return it->second.set; } fr.e = nullptr;
     if (spare.empty()) { // recycle sets that have not been used for a while before growing
-        if (sets.size() >= PER_POOL) for (auto& f : front) f = {}; if (sets.size() >= PER_POOL) for (auto i = sets.begin(); i != sets.end();) if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { spare.push_back(i->second.set); i = sets.erase(i); } else ++i;
+        if (sets.size() >= KEPT) for (u32 n = 0; n < 32 && spare.empty(); n++) { const u64 q = made.front(); made.pop_front(); auto i = sets.find(q); if (i->second.used + 200 < cur->id && i->second.used <= batch_finished()) { if (Front& f = front[q >> 52]; f.k == q) f = {}; spare.push_back(i->second.set); sets.erase(i); } else made.push_back(q); }
         if (spare.empty()) {
             VkDescriptorPoolSize ps{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, PER_POOL * 16 }; VkDescriptorPoolCreateInfo ci{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO }; ci.maxSets = PER_POOL; ci.poolSizeCount = 1; ci.pPoolSizes = &ps; VkDescriptorPool p; VKC(vkCreateDescriptorPool(vk.dev, &ci, nullptr, &p));
             std::vector<VkDescriptorSetLayout> l(PER_POOL, set_tex); spare.resize(PER_POOL); VkDescriptorSetAllocateInfo ai{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO }; ai.descriptorPool = p; ai.descriptorSetCount = PER_POOL; ai.pSetLayouts = l.data(); VKC(vkAllocateDescriptorSets(vk.dev, &ai, spare.data()));
@@ -346,7 +387,7 @@ VkDescriptorSet texture_set(const TexBind* t, u32 mask) {
     VkDescriptorSet s = spare.back(); spare.pop_back(); VkDescriptorImageInfo ii[16]; u32 c = 0;
     // Every binding is written, the unused ones with a view this set needs anyway: a recycled set must not keep views that were destroyed since.
     for (u32 any = __builtin_ctz(mask); c < 16; c++) { const TexBind& b = t[mask >> c & 1 ? c : any]; ii[c] = { b.sampler, b.view, b.layout }; }
-    vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); Entry& e = sets[k]; e = { s, cur->id }; fr.k = k; fr.e = &e; return s;
+    vkUpdateDescriptorSetWithTemplate(vk.dev, s, all16, ii); Entry& e = sets[k]; e = { s, cur->id }; fr.k = k; fr.e = &e; made.push_back(k); return s;
 }
 
 // ---- helper pipelines

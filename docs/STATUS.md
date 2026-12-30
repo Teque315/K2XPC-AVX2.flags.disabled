@@ -1,12 +1,130 @@
 # Status (2026-12-14)
 
-## AppImage 1.1.2, 27 December 2026 (on the user's Deck, NOT released)
+## K2XPC 1.1.6, 29 December 2026 (RELEASED the same day)
+
+- SHADOW DISTANCE moves every step (issue 160) and the vanishing pieces with LEVEL OF DETAIL above 100 % (issue 164), both below. K2XPC.exe only: from 1.0.5 on the game code is not built again. Packages in build/release/1.1.6 (zip, source zip, AppImage).
+
+## SHADOW DISTANCE moves every step, 29 December 2026 (installed on the PC and the Deck the same day, released in 1.1.6)
+
+- A player wrote in issue 160 that 300 and 100 % look exactly the same. True: up to 1.1.5 the slider only added a step behind the last (60 m), where buildings have the level's own shadows anyway. The places where a shadow turns coarser, 8 and 20 m away, stayed.
+- **Now** above 100 % every step ends that much farther away (300 %: 24, 60, 180 m), the blur stays as narrow on the ground as at 100 % (`sun_blur`, pipeline.cpp) and SHADOW QUALITY AUTO takes larger maps (`wanted_options`, state.cpp). PC_SETTINGS.md. K2XPC.exe only, no rebuild of the game code. Before it: build/snapshots/before-shadow-overhaul.
+- **Seen** at the flood gate, 1440p: thin cable shadows some 15 m away, washed out at 100 %, are as sharp as close by at 300 %, with 4096 and AUTO; at 1024 near ones get softer, as meant. Four directions there and mission 5 section 0: no damage.
+- **Cost** by turns at the flood gate, 1440p, AUTO: 263 fps at 100 %, 254 at 300 % (the numbers swing by more than that); 0.24 ms more on the graphics card. With another game running beside it 9 % less.
+- Suites text 230, services 23,062, pad, renderer: 0 wrong. **On the Deck** (issue 164 below) no fault seen. **Not tested**: walking (looked at standing still only), AMD and Intel on Windows, cut scenes with one step of 4 m (they get 12).
+
+## Issue 164, parts of a building vanish with LEVEL OF DETAIL above 100 %, 29 December 2026 (fixed, installed on the PC and the Deck the same day, released in 1.1.6)
+
+- **Reproduced** at the video's own spot: mission 0 section 6 (Korovis Dam), lower floor of the western gun tower, crouching at the front window, -106.14 243.58 15.44 looking 74. The front plates of the other tower are missing; 25 cm further back they are there. At 50, 80 and 100 % the front is there, at 125 to 300 % it was gone. SHADOW DISTANCE has no part in it.
+- **Cause** (proven by recording elf13's inputs and replaying it outside the game; the earlier guess about zones that are not reached was wrong): the tower is one simple object from 20 m on and a group of 83 pieces before that. The program tests the object's box, and in a group each piece's too, against the openings it is seen through. The window's opening is a flat polygon at x -103.65 whose left edge is at y 244.44; the real window is wider. The tower's large box always reaches into it. Four pieces (two plates, two pillars) do not. With the option the group is there at 22 m, where the console never has it.
+- **Fix** (`detail_got` in `spurs.cpp`, K2XPC.exe only, players do not build the game code again): where a group is there only because of the option, its pieces in the camera's view get a box that reaches everywhere, in the program's own copy. At 100 % and below nothing of it runs. Nearer than the console's own distance the pieces are tested as on the console.
+- **Looked at**: the tower while moving at 300 %, and standing at 100, 125, 150 and 300 %; with the fix switched on and off in one run the plates come and go. Three more places in play (missions 1, 3 and 5, three directions each): nothing missing or wrong. Not looked at: the other levels, AMD and Intel on Windows; the tower itself on the Deck.
+- **Cost** by turns, 1440p, 300 %, no limit: mission 1 section 2 0.16 ms a frame (+- 0.10; about 2 %), Korovis Dam nothing measurable (173 and 175 fps).
+- **On the Deck**, both sliders (this and SHADOW DISTANCE) at 300 % against 100 %, the user's save, no limit, no window, one run each: 74 and 91 fps, picture sound, no errors. The game code there was not built again.
+- Only objects whose first record has versions are covered; a group inside a group would still be tested by the piece (none seen in this level).
+
+## K2XPC 1.1.5, 29 December 2026 (RELEASED the same day)
+
+- Even frames (issue 158) and STEADY SHADOWS (asked for in issue 160), both below. K2XPC.exe only: from 1.0.5 on the game code is not built again. Packages in build/release/1.1.5 (zip, source zip, AppImage).
+
+## Even frames, also under a frame limit from outside (issue 158), 29 December 2026 (installed on the PC and the Deck the same day, released in 1.1.5)
+
+- **Issue 158 is right.** Under a limit from RTSS or the driver every picture reached the screen exactly on time, so every counter was flat, but the moment of the game each one showed was off by up to 7 ms: the engine went on in its own rhythm (120 blanks a second) while the present held it at 60. That is judder no frame time graph shows. The user's own setup (120, own limit, 240 Hz) hides it nearly completely.
+- **What changed**, all in K2XPC.exe, no rebuild of the game code (`runtime/src/pacing.cpp`, `gpu/vk.cpp`, `gcm.cpp`; ported from K3XPC, the outside limit is new):
+  - the game's step (0x398348) follows an even clock, exactly one frame of the limit while frames keep up; the sum stays the clock's;
+  - every picture carries the time it shows and goes out as long after that as 95 % of the last ones needed (70 % below the limit), at most half a frame or 8 ms. A thread of its own ("gpu shower") waits, presents and asks for images. Films and menus have no step: their pictures get their flip's time, evened out;
+  - a limit from outside is recognised (nearly every one of 32 pictures held back over 1.2 ms, and slower than the own limit) and the blanks, the step and INPUT DELAY REDUCED keep to its rhythm. Let go within 0.3 s when it is lifted. It is found whether the limiter waits in the present (before or after), in the submit or where an image is asked for;
+  - the FPS counter takes the times at which pictures go to the screen, no longer when the engine asked for them.
+- **By turns**, RTX 3080, a copy of the user's save, turning steadily. within 5 %: how many frame times are that close to the usual one; judder: spread of the difference between what a picture shows and when it comes, in % of a frame; input: mouse to the hand-over of the picture. Before, it was handed over when the graphics card still had 1.4 ms of work (6 at 4K), so the old delays read that much too short:
+
+| | within 5 %, before | now | judder before | now | input before | now |
+|---|---|---|---|---|---|---|
+| 60, the user's settings (1440p) | 80 to 82 % | 98 to 99 % | 5.8 % | 1.2 to 1.5 % | 21.0 ms | 22.9 ms |
+| 120, the same | 90 to 91 % | 98 % | 4.2 to 5.3 % | 1.7 % | 3.3 ms | 5.7 ms |
+| 120 with 60 from outside | 100 % | 100 % | 5.7 % (25 % in another run) | 0.9 to 1.7 % | 38 to 40 ms | 27 to 29 ms |
+| 4K, 8x MSAA: the card cannot hold 120 | 42 to 43 % | 68 to 74 % | 22 % | 5 % | 19.0 ms | 24.2 ms |
+| opening films, menus at 120 | 87 to 90 % (at the hand-over) | 94 to 99 % | | | | |
+| Steam Deck, bridge fight, 45 fps (spread of the frame times) | 27 to 31 % | 20 to 22 % | 30 to 34 % | 18 to 21 % | | |
+
+  Frame rate: the same UNCAPPED at 1440p, at 4K and on the Deck (45.7 against 46.0; the thread takes 0.6 ms of processor time a frame there). The Deck's numbers are from before 85 % became 70 % below the limit, which by simulation of the same recordings is just as even with 1.7 ms less delay.
+- **Also measured**: limits 30, 45, 90; from outside 30, 45, 58, 59.94, 72, 75, 90, 100, 118: 94 to 100 % within 5 %. UNCAPPED stays uneven by nature (24 to 70 %).
+- **Checked**: Vulkan checker with changes of the limit (nothing); resizing, dragging, minimising, F11, pause, quit; missions 2, 4 and 7; 18 starts from a save; suites text 230, services 23,062, pad 39,597, spurs 627, renderer 536: 0 wrong.
+- **Open**: one start (the first after a build, already with this) stood still while loading: "gpu: waiting 10 s ... for commands that a job should have written", as in issue 70. Not seen again in some 40 starts, old and new; cause not found, not shown to belong to this. One test run ended by itself 2 s after its start without an error; not seen again.
+- **Not tried**: the real RTSS and the drivers' own limiters (a stand-in in the renderer, `KZ_TEST_CAP`), a real variable refresh monitor (only the timer they use), HDR, AMD and Intel cards, Game Mode on the Deck's own screen.
+- **Installed** the same day at the user's wish. PC: K2XPC.exe and the skip starter, the ones before in build/snapshots/install-before-even-frames; started with copies of settings and saves, 120 fps, menu 97 % within 5 %, game code untouched. Deck: AppImage dfae814167c19194 (kept in build/release/deck-2912b; before: build/snapshots/K2XPC-deck-before-even-frames.AppImage), tested hidden before in the bridge fight, 45.1 fps, game code untouched. It brings STEADY SHADOWS to the Deck too (OFF).
+- Tools: `tools/bench/pacetest.py`, `evenness.py`; `KZ_PACING=0` the old way, `KZ_PACE_LOG`, `KZ_PACE_PART`, `KZ_TEST_CAP`, `KZ_SHOT_STOP` (tests). Before it: build/snapshots/before-pacing.
+
+## STEADY SHADOWS (issue 160), 29 December 2026 (installed on the PC and, with the even frames above, on the Deck the same day, released in 1.1.5)
+
+- The user tried SHADOW DISTANCE at 300 % at the place of the issue's first video (Corinth River, the flood gate): the shadow on the ground still changes a few metres in front of the player. The slider leaves the near steps (8 and 20 m) alone.
+- **Cause**: not the size of the maps but the blur. It is as many texels wide in each map, so wider on the ground in every farther one, and off centre: the edge moves at the border. New switch STEADY SHADOWS, OFF by default (PC_SETTINGS.md). K2XPC.exe only, no rebuild of the game code. Before it: build/snapshots/before-shadow-steps.
+- **Shown at the video's own spot**, standing still with the border moved across the shadow's tip by hand (1440p): between the first two steps the tip moved 6 pixels, with the switch 0 to 1 at SHADOW QUALITY 4096, 1 to 2 at AUTO (2048 there), no change at 1024, as meant. Between the second and third step (20 m) a smaller difference stays. Not filmed while walking.
+- **Cost** by turns at the flood gate, 1440p, 4096: 226 fps off, 236 on (the scene drifted by more than that), graphics card 3.0 and 2.9 ms, same draws: nothing measurable. Two more levels looked at off and on: no new faults. The page GRAPHICS now has 13 rows, all that fit without scrolling.
+- **Not done**: moving the steps themselves farther out (all ends times 2 or 3 made near shadows softer) and blending two steps (each step is a pass of its own). Not tried: the Deck, AMD, Intel.
+- Suites text 230, services 23,062, pad 39,597: 0 wrong.
+
+## K2XPC 1.1.4, 29 December 2026 (RELEASED the same day)
+
+- SHADOW DISTANCE and GOD MODE's NO HIT EFFECTS (below); asked for in issues 160 and 138. K2XPC.exe only: from 1.0.5 on the game code is not built again. What issue 160 also asks for, softer or farther steps between the shadows' own ranges close by, is not in it: the slider moves the far end only.
+- **Packages** in build/release/1.1.4 (zip, source zip, AppImage), scanned by Defender. The zip over 1.1.3 with copies of the settings and saves: 120 fps, no error, game code untouched; a first start: 60 fps. The AppImage as a hidden copy on the Deck, mission 6 section 1: 60 fps, game code untouched. Suites text, services, pad: 0 wrong.
+- The PC's install has two developer files in tools/spurecomp (gen_tables.py, mfc_report.py) that count in the build stamp: a package test with its game folder needs its tools folder copied too, or it asks to build again. Players have neither.
+
+## SHADOW DISTANCE and GOD MODE without hit effects, 29 December 2026 (installed on the PC and the Deck, released in 1.1.4)
+Asked for by the user. K2XPC.exe only, no rebuild of the game code. Both off / as on the console on a first start. How they work: PC_SETTINGS.md. Before it: build/snapshots/before-shadow-distance.
+
+- **SHADOW DISTANCE**, 50 to 300 % on a slider in GRAPHICS (`shadow_range.cpp`). By turns in the same scene, no frame limit, RTX 3080 and i7-13700KF, frames per second (mean):
+
+| scene | 50 % | 100 % | 200 % | 300 % | 400 % (left out) |
+|---|---|---|---|---|---|
+| Corinth street, 720p (3 rounds) | 198 | 187 | 176 | 172 | |
+| mission 6 section 1, 720p (2) | | 302 | 278 | 261 | 234 |
+| the same, 4K (2) | | 115 | 110 | 109 | 106 |
+
+  The graphics card takes 0.1 to 0.4 ms more per frame at 300 %, the processor 3 ms more over all threads. The numbers move a few per cent by themselves, as the fight does. At 100 % nothing runs but one comparison. Looked at: missions 1, 2, 6 and 7 at up to 400 %, no damage; 98 of 98 changes on the train took effect at once; a new level gets its own values first; nothing of it is in CHECKPNT.DAT or SECTION.DAT.
+- **GOD MODE** has WITH HIT EFFECTS (as before) and NO HIT EFFECTS. Hits meant for others were passed on to the player in the street (`KZ_HITS`): with effects 34 bullets move the picture up to 22 px of 640 and leave blood, without 27 bullets 0.2 px and no blood, health 100. An own grenade close by: 4 to 6 px against 0.3 (`tools/bench/shake.py`). The save holds 0 in either.
+- **Checked**: text (16 languages, both pages looked at in each), services, pad and unpack suites; main menu by keys and mouse, pause menu; restart, quit to the menu and CONTINUE with both on; the Linux build compiles.
+- **On the Deck** (mission 6 section 1, 1280x800, no limit, no window, 2 runs each by turns): 100 % 78.1 and 78.7 fps, 300 % 71.4 and 72.0, so 8 % less; longest frame about the same (22 to 25 ms). Only this level was measured there; the heavy fights at 45 fps were not.
+- **Installed on the Deck** the same day (AppImage 4aa2d0c784429f25, kept in build/release/deck-2912; the one before: build/snapshots/K2XPC-deck-before-shadow-distance.AppImage). Tested as a hidden copy, not in Game Mode.
+- **Not tested**: Intel and AMD cards in a PC; NO HIT EFFECTS in vehicles, by fire, falls, melee and gas (the engine asks the same question there, but nobody watched it). Translations not checked by native speakers.
+- **Installed on the PC** the same day, with everything of 1.1.3: only K2XPC.exe and the skip starter differed, so the game code was not rebuilt. The ones before: build/snapshots/install-before-shadow-distance. A copy of the install, started as "Play Killzone 2.cmd" does with copies of the settings and saves, held 120 fps in the menu with nothing wrong in its log.
+- New tools: `tools/bench/mem.py` (reads and writes a running test's memory), `whoreads.py` (which function reads or writes an address), `shake.py`, `shadowcost.py`.
+
+## K2XPC 1.1.3, 28 December 2026 (RELEASED the same day; not on the user's PC or Deck)
+
+- Pull requests 146 to 149, the crash of issue 156 and the checkpoints of issue 145. `runtime/res/k2xpc.rc` says 1.1.3. build/release/1.1.3: Windows zip, source zip, AppImage (sha256 a84f8f4a). Notes: build/release/notes-1.1.3.md, README: github_draft/README-1.1.3.md. Players since 1.0.5 need not build the game code again (sdk and tools are the same files).
+- **Tested on Windows**: the zip unpacked, launcher and game; 1.1.3 over 1.1.2, game code untouched, 60 fps, no error; the airlock of issue 127 with Natko held in the doorway, 60 and 120 fps, through both times; Defender finds nothing in the three files.
+- **Tested on the Deck**, the packed AppImage, a home of its own, no window: the player's checkpoint of issue 145 goes on to the ambush; the bridge of The Cruiser (issue 156), the scene watched to its end, no limit, about 130 fps, goes on into the next part.
+- **Not tested**: AMD desktop cards, Intel, a real screen on the Deck.
+
+## Issue 145, Salamun Bridge, Radec Academy: the ambush never starts after a reload, 28 December 2026 (fixed, released in 1.1.3)
+The player's checkpoint, loaded in a copy, hung here the same way. Section_Academy 66342 "Set Node" writes the checkpoint and then waits for `StateMachine_IsDone(gCurrentSpeechSequence)`. That sequence was saved in state 13 "Said, wait", which leaves only with the message end_talk_LINE or abort_talk_LINE, the speaker's death or `quit`. A save keeps the script, not the voice, so after a load the message never comes. The leftover sequences SB_EC_1410 and 1540 do no harm.
+- How narrow it is there (mission 5 section 4 left alone, 60 and 240 fps the same): Natko's last line ends about 0.3 s or less before the door hack, and the hack's end writes the checkpoint. The script (SpeechSequence) is the same in all ten levels, so any checkpoint written during a line had this.
+- The wait and the save are the game's own script. Whether a PS3 loads such a checkpoint any better was not checked.
+- **Fix** (`runtime/src/spawn_guard.cpp`, runtime only, no rebuild of the game code): after the script's state was read from a save (sub_0055C120), every line the save calls spoken (state 13, or 0 with `said`) gets its end_talk_ message through the script's own `AddDelayedMessage(0, NAME)`, until nobody waits for it. A conversation goes on with its next line. Nothing is written into the script or the save. Log: "script: the save was made while LINE was being said; it counts as said". `KZ_NO_SPEECH_ENDS=1` (test program only): as it was. `AddScriptMessage` does not work for this: it reaches one object, not SMMMessage.
+- **Checked**, hidden games: the player's checkpoint without the fix stuck, with it the ambush after 12 s, in kz2.exe and in K2XPC.exe (picture: "Rico: AMBUSH!", enemies at the door). Own checkpoint in the middle of the second line: stuck without, goes on with the third with it (240 fps). Save in the very update a line starts, loaded again in the same session: goes on. A normal save (Corinth River) and a section start: nothing is sent. Tharsis Refinery (7 2) runs. Suites text, unpack, ppu, spurs, rsx, pad, services pass.
+- **Not tested**: radio messages (state 9 waits for the radio's own message, not looked into).
+- `tools/bench/speech145.py` prints the state machines of a running level. Before it: build/snapshots/before-145. Reply drafted: github_draft/REPLY-issue-145.md.
+
+## Crash when leaving the bridge of The Cruiser, issue 156, 28 December 2026 (fixed, released in 1.1.3)
+After the scene on the bridge, on the way to the lift ("report to the deck gun"), the game stopped in the thread that loads the next part (reading FFFFFFFF in sub_00B55648, called for a new ParticleEmitter). The player saw it twice at 240 fps, a second one reported it on Reddit. Here it came in every run once the scene was watched and the bridge left (`tools/bench/cruiser156.py` drives it), always at the same address.
+- **Cause: a fault of the engine that quick loading lays open.** Messages between entities wait in a queue for two updates (62 ms). They hold counted references to texts in the memory of the level's part. When a part goes, the engine clears the sender of waiting messages, but not the texts, and gives the memory back. The sequence of that scene, "TC_MWTE", sends "TC_MWTE_Done" in every update after its end; the last one was dropped 62 ms after Section_Bridge went. On the console the loading thread looks for work every 100 ms, so the memory still lay idle. Here it was in use again after 47 ms: the count of the text was by then the curve pointer (+E0) of a new ParticleEmitter, 0 became FFFFFFFF. Found with a hardware breakpoint on that word.
+- **Fix** (ppu_native.cpp, `messages`): a message gets texts of its own when it is filled (sub_0055C960), so it touches nothing of a part that has gone. Runtime only: players need not build the game again. `KZ_MESSAGE_TEXTS=0`: as the engine has it.
+- **Tested on the PC**, the scene watched to its end and the bridge left each time: with the fix 4 of 4 went on into the Mall (60, 120 and twice 240 fps) and no stray write came; without it 5 of 5 at 240 stopped and 1 of 1 at 120, there in another place (sub_00071A28), so a lower frame rate does not prevent it. Mission 4, 7 and 9 sections and the suites services, spurs, rsx, ppu, text and unpack: no failures. The game code of the package and of Linux really calls the wrapped function (not inlined). On the Deck the scene passed once with the AppImage of 1.1.3. **Not tested**: the scene with K2XPC.exe itself (the test script is not in the package's program; it starts and says "messages: each has texts of its own").
+
+## Pull requests 146 to 149 of BevelTipDrip, 28 December 2026 (merged on GitHub, released in 1.1.3)
+
+- F9 recorder takes the registers from the renderer, input remembers which memory is there, tables of programs and sets that do not stop a draw, light counts without waiting and script references through a table (`KZ_NEWEST_COUNT=0`, `KZ_SCRIPT_REFS=0` turn the last two off; `=2` of the second compares).
+- **Tested on the PC**: all suites, 32 recordings replayed the same as 1.1.2 (116 pictures, 0 differ), seven level sections and a bot match, `KZ_SCRIPT_REFS=2` missed none. Corinth Sands at 1440p, two runs each: standing 177 to 197 fps (LOD 250 %: 151 to 168), turning 258 to 274 (214 to 231).
+- **Tested on the Deck** the same evening against 1.1.2, 1280x800, no limit, by turns, two runs each: mission 1 section 4 83.1 to 89.6 fps, Corinth Sands' fight 48.2 to 50.9; 30 fps limit 30.0 in both; missions 5 and 10 with `KZ_SCRIPT_REFS=2`, none missed; hidden gamescope 30.0 fps, picture right (KZ_SCREEN_SHOT's raw files are BGRA). No errors.
+- **Not tested**: AMD desktop cards, Intel. The release notes must credit @BevelTipDrip (user).
+- Read, not taken: 150 to 155; the reasons are in the reply on 133 (github_draft/REPLY-pr-133-split.md).
+
+## K2XPC 1.1.2, 27 December 2026 (RELEASED the same day; on the user's Deck)
 
 - Everything of 26 December's night plus the airlock fix of issue 127; `runtime/res/k2xpc.rc` says 1.1.2 since this build. sha256 e7ac46ae, build/release/1.1.2. The one before: build/snapshots/K2XPC-deck-before-1.1.2.AppImage (83d8a809). Draft of the notes: build/release/notes-1.1.2.md.
 - **Tested on the Deck**, a home of its own: mission 1 section 3 and Tharsis Refinery: Central Observatory at the 30 fps limit, 30.0 fps, no error, clean end; packed in a hidden gamescope the same as the one before (30.0 fps once loaded). The airlock itself, the crash fix and the shared buttons were not played there.
 - **Windows zip and source zip** made the same day, build/release/1.1.2. The K2XPC.exe installed on the user's PC has the same fixes and still calls itself 1.1.1.
 
-## Issue 127, Tharsis Refinery, the lift button and the airlock, 26 December 2026 (fixed and installed on the PC and the Deck 27 December, NOT released)
+## Issue 127, Tharsis Refinery, the lift button and the airlock, 26 December 2026 (fixed and installed on the PC and the Deck 27 December; released in 1.1.2)
 
 - The place is real: mission 6 section 6, S06_Interogation. The player presses E_BUT_S01_LIFTUP upstairs, Natko opens E_S07_Door02, and state 67350 goes on only when Rico, Natko and the player are in trigger T_Airlock at the same moment. No time limit and no rescue in the script.
 - Seen in hidden test games (fight steps moved on by script, god mode, button pressed by script): with Helghast left alive Rico stayed below for minutes; he left when they were killed. With all dead he needs 35 to 45 s to come up; 6 of 7 such games went on (60 and 120 fps).
@@ -17,12 +135,12 @@
 - Before it: build/snapshots/before-airlock.
 - Tools: tools/bench/lift.py, liftwalk.py.
 
-## AppImage of 26 December 2026, night (on the user's Deck, NOT released)
+## AppImage of 26 December 2026, night (on the user's Deck; released in 1.1.2)
 
 - Has the Tharsis Refinery crash fix, the shared buttons with the new MODERN, and the camera hitch fix. sha256 83d8a809, build/release/latest-unreleased; still calls itself 1.1.1. The one before: build/snapshots/K2XPC-deck-before-26dec-night.AppImage.
 - **Tested on the Deck** in a home of its own: first mission, section 3, 30 fps limit, steady turn: 30.0 fps, change from frame to frame 4.4 %, one frame missed at a fixed moment of the level, the same in the old one. The waits there are 19 ms (longest 24.7), under the old limit of 26.7, so the hitch of issue 123 did not show in either. Menu in a hidden gamescope. The crash fix and the shared buttons were not played there.
 
-## Camera hitches at 30 fps, issue 123, 26 December 2026 (installed on the PC and the Deck, NOT released)
+## Camera hitches at 30 fps, issue 123, 26 December 2026 (installed on the PC and the Deck; released in 1.1.2)
 
 - **Cause, ours**: `input_soon` (gcm.cpp, INPUT DELAY REDUCED) waited only if the wait was under 80 % of a frame. At 30 fps on a fast computer the right wait is about 27 ms and the limit was 26.7, so single frames did not wait: they showed the view 27 ms too old, then the next made up for it (20 % of the turn, then 180 %). Frames themselves came evenly, so no frame counter shows it. Not tied to Linux.
 - **The reporter's video** (30 fps, measured frame by frame in the browser): 47 pixels a frame, single frames of 9 to 13, about a dozen in 6 s of turning. The same 20 %.
@@ -30,7 +148,7 @@
 - **Not covered**: 30 or 60 on a screen whose refresh they do not divide (160 Hz: 5, 5, 6 refreshes a frame) stays a little uneven unless the screen's refresh is variable; MONITOR or half of it is even. On Linux run on the Deck only (above), where the fault did not show; a real screen and controller not judged by a person.
 - Before it: build/snapshots/before-even-wait.
 
-## Buttons with several actions, 26 December 2026 (installed on the PC, NOT released, not on the Deck)
+## Buttons with several actions, 26 December 2026 (installed on the PC; released in 1.1.2)
 
 - **Reported by the user**: with USE and CROUCH on one button a press did both; at a mounted gun taking cover got the player off it. Found on the way, also in 1.1.1: MODERN has USE on L1, so gripping a valve with L1 let go of it.
 - **Rules** (`runtime/src/pad_share.h`; INPUT.md, CUSTOM CONTROLS): a prompt on the screen makes the press USE and nothing else; at a mounted gun a press ducks or stands up at once, 0.45 s of holding gets off; on valves and charges circle lets go when USE is on a grip. K2XPC.exe only, no new setting. One new hint in 16 languages.
@@ -39,7 +157,7 @@
 - Before it: build/snapshots/before-shared-buttons.
 - **MODERN, later that evening (user's wish)**: USE from L1 to square, and loading MODERN sets ACTIONS PER BUTTON to SEVERAL. Two faults of the rules came out and were fixed before it was installed: square had to be held to let go of a valve, and letting go after picking a weapon up used what was near as well. Checked in play: valve, machine gun, picking a rifle up beside the gun at 60 and 120 fps. A player who loaded MODERN before keeps the old buttons until LOAD PRESET is pressed again. Before it: build/snapshots/before-modern-square.
 
-## Crash in Tharsis Refinery after the cart ride, 26 December 2026 (installed on the PC, NOT released, not on the Deck)
+## Crash in Tharsis Refinery after the cart ride, 26 December 2026 (installed on the PC; released in 1.1.2)
 
 - **Seen**: "FATAL on thread .. (main): guest write of unmapped address 00000000" on the way from the cart ride to the track room, every time from the user's checkpoint. The line before it: engine assertion "Could not find marker or area named MS_HGH_Stairs_ReSpawn_02". The engine writes to address 0 on purpose there.
 - **Cause**: the level's own script. State 76036 (S04_Processing) makes two endless enemy spawners for the stairs; seen on the ride and back past the same place it is entered twice and makes them again. The script knows the newer pair only and switches only that off. The older pair stays on, is saved with the checkpoint, and wants to replace its enemies once the refinery with their markers is unloaded. Not LOD, shadows or frame rate: the same at 60 fps with default settings. Whether a PS3 does it too cannot be tested here; nor was it tested whether the port enters that state twice more often than a PS3.
